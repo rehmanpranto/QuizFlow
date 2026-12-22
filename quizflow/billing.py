@@ -21,6 +21,8 @@ from .studio import HASH
 bp = Blueprint("billing", __name__, url_prefix="/api")
 
 PLAN_DAYS = 30
+# Lakeview Stay takes money on the same wallets and leaves payments of exactly these prices to its host
+# (QUIZFLOW_PRICES in its src/lib/policy.ts), so one SMS never pays on both sites. Change both together.
 PLANS = {
     "Basic": {"price": 500, "quizzes": 10},
     "Standard": {"price": 1000, "quizzes": 15},
@@ -180,7 +182,7 @@ def _approve_by_sms(trx_id):
     """
     receipt = WalletReceipt.query.filter_by(trx_id=trx_id).first()
     payment = PaymentRequest.query.filter_by(trx_id=trx_id, status="pending").first()
-    if (not receipt or not payment or receipt.method != payment.method or receipt.amount < payment.amount
+    if (not receipt or not payment or receipt.method != payment.method or receipt.amount != payment.amount
             or not wallet_sms.same_number(receipt.payer, payment.sender)):
         return False  # stays in the list for the admin
     payment_id, email, plan, amount = payment.id, payment.email, payment.plan, receipt.amount

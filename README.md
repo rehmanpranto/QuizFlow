@@ -35,7 +35,7 @@ Set the function region in `vercel.json` to the one nearest the database (`sin1`
 
 ## Check payments automatically
 
-An Android phone that receives the wallet's SMS can forward it to `POST /api/sms`. Open **Payments → Automatic checking** in the studio and follow the steps there. A payment is approved only when the wallet, TrxID, sender number and amount all agree; everything else waits for the admin. Only the parsed payment is stored, never the text of a message.
+An Android phone that receives the wallet's SMS can forward it to `POST /api/sms`. Open **Payments → Automatic checking** in the studio and follow the steps there. A payment is approved only when the wallet, TrxID, sender number and exact amount all agree; everything else waits for the admin. Only the parsed payment is stored, never the text of a message.
 
 The Upay format has not been checked against a real message. If one is not recognised, its payment simply waits for the admin.
 

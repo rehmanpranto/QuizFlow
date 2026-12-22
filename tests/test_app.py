@@ -403,7 +403,7 @@ def test_sms_approves_a_matching_payment(admin, browser, sms_first, sender, temp
 
 
 @pytest.mark.parametrize("sms", [
-    {"amount": "499.99"}, {"payer": "01812345678"}, {"trx": "OTHER999"}, {"sender": "+8801712345678"},
+    {"amount": "499.99"}, {"amount": "11,000.00"}, {"payer": "01812345678"}, {"trx": "OTHER999"}, {"sender": "+8801712345678"},
     {"sender": "NAGAD"}, {"amount": "1.00", "ref": "Tk 500.00 from 01712345678"}, {"ref": "TrxID FAKE1234"},
     {"template": "Your bKash verification code is 123456"},
     {"template": "Send Money Tk {amount} to {payer} successful. TrxID {trx}"}])
