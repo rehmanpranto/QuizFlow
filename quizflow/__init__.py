@@ -24,6 +24,9 @@ WEAK_PASSWORDS = {"admin", "admin123", "password", "changeme"}
 CSP = ("default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; "
        "form-action 'self'; frame-ancestors 'none'")
 
+# Pages hold nothing personal, so Vercel's CDN can keep them until the next deploy.
+CACHED_PAGES = {"home", "join_page", "quiz_page", "admin_page", "pricing_page", "pay_page", "pay_status_page"}
+
 # Addresses the first version of the site used.
 OLD_URLS = {
     "/index.html": "/", "/login": "/join", "/login.html": "/join", "/quiz.html": "/quiz",
@@ -84,7 +87,6 @@ def create_app(overrides=None):
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=on_vercel or os.getenv("COOKIE_SECURE", "").lower() == "true",
         PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
-        SEND_FILE_MAX_AGE_DEFAULT=timedelta(hours=1),
     )
     app.logger.setLevel(logging.INFO)
     if on_vercel or os.getenv("TRUST_PROXY", "").lower() == "true":
@@ -110,7 +112,9 @@ def _register_guards(app):
             app.logger.error("Missing settings: %s", ", ".join(missing))
             raise ApiError("QuizFlow is not set up yet. Ask the site owner to finish the setup.", 503)
         # Other sites cannot send this header without permission, which blocks CSRF.
-        if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("X-QuizFlow") != "1":
+        # The phone's SMS webhook uses a secret key instead of a login, so it is not at risk.
+        if (request.method not in ("GET", "HEAD", "OPTIONS") and request.path != "/api/sms"
+                and request.headers.get("X-QuizFlow") != "1"):
             raise ApiError("This request did not come from QuizFlow.", 403)
         if not app.secret_key:
             raise ApiError("QuizFlow cannot reach its database. Try again in a minute.", 503)
@@ -127,6 +131,13 @@ def _register_guards(app):
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         if request.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
+        elif (request.endpoint == "static" and response.status_code == 200
+              and (request.args.get("v") or request.path.startswith("/static/fonts/"))):
+            # The address carries a content hash (fonts never change), so a copy is never out of date.
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif request.endpoint in CACHED_PAGES and response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
+            response.headers["Vercel-CDN-Cache-Control"] = "max-age=86400"
         return response
 
     @app.errorhandler(ApiError)

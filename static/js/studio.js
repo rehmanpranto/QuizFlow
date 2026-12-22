@@ -43,7 +43,7 @@ function field(label, props, hint) {
 
 // --- Navigation
 
-const VIEWS = { quizzes: showQuizzes, edit: showEditor, results: showResults, result: showResult, payments: showPayments, teachers: showTeachers, account: () => showPassword(false) };
+const VIEWS = { quizzes: showQuizzes, edit: showEditor, results: showResults, result: showResult, payments: showPayments, phone: showPhone, teachers: showTeachers, account: () => showPassword(false) };
 
 function frame(active, ...content) {
   const links = [["quizzes", "Quizzes"], ["results", "Results"],
@@ -262,17 +262,44 @@ async function showPayments() {
   const { payments } = await api("/studio/payments");
   me.pendingPayments = payments.filter((p) => p.status === "pending").length;
   const label = { approved: "Received", rejected: "Not received" };
-  frame("payments", el("div", { className: "stack" }, el("h1", {}, "Payments"),
+  frame("payments", el("div", { className: "stack" },
+    el("div", { className: "row between" }, el("h1", {}, "Payments"), el("a", { className: "btn plain", href: "#phone" }, "Automatic checking")),
     el("p", { className: "muted" }, "Check that the money is in your bKash, Nagad or Upay account, then press Received. The teacher sees their login details straight away.")),
     payments.length ? table(["Teacher", "Paid", "TrxID", "Status"], payments.map((p) => [
       el("div", {}, el("strong", {}, p.email), el("div", { className: "muted small" }, `${p.plan} plan, sent ${formatDate(p.createdAt, true)}`)),
-      el("div", {}, el("strong", { className: "num" }, `${p.amount} BDT`), el("div", { className: "muted small" }, p.method, p.sender ? ` from ${p.sender}` : "")),
+      el("div", {}, el("strong", { className: "num" }, `${p.amount} BDT`), el("div", { className: "muted small" }, p.method, p.sender ? ` from ${p.sender}` : ""), p.sms && el("div", { className: "small" }, p.sms)),
       el("span", { className: "codetext" }, p.trxId),
       p.status === "pending" ? el("div", { className: "row" },
         el("button", { className: "btn small", onclick: (e) => receivePayment(e.target, p) }, "Received"),
         el("button", { className: "btn small danger", onclick: (e) => refusePayment(e.target, p) }, "Not received"))
-        : el("span", { className: "state" + (p.status === "approved" ? " on" : ""), title: p.reason }, label[p.status])]))
+        : el("span", { className: "state" + (p.status === "approved" ? " on" : ""), title: p.reason }, p.status === "approved" && p.reason ? "Received (by SMS)" : label[p.status])]))
       : emptyPanel("No payments yet", "When a teacher pays and sends the TrxID, you check it here."));
+}
+
+async function showPhone() {
+  const { url, key, seenAt, seenPayment } = await api("/studio/phone");
+  const change = (method, message) => async (e) => {
+    if (key && !await confirmDialog(method === "DELETE" ? "Turn off automatic checking?" : "Make a new key?", method === "DELETE" ? "You will check every payment by hand again." : "The phone stops working until you paste the new message into the app.", method === "DELETE" ? "Turn off" : "Make a new key", true)) return;
+    await busy(e.target, async () => { await api("/studio/phone", { method }); toast(message); await showPhone(); });
+  };
+  const setting = (label, value) => el("div", {}, el("span", { className: "label" }, label),
+    el("div", { className: "row between" }, el("code", { className: "secret" }, value), el("button", { className: "btn plain small", "aria-label": `Copy ${label}`, onclick: async () => {
+      try { await navigator.clipboard.writeText(value); toast("Copied"); } catch { toast("Could not copy. Select it and copy it yourself."); }
+    } }, "Copy")));
+  const intro = el("div", { className: "stack" }, el("a", { href: "#payments" }, "All payments"), el("h1", {}, "Automatic checking"),
+    el("p", { className: "muted" }, "The Android phone that gets your bKash, Nagad and Upay SMS can pass them on to QuizFlow. When the TrxID, amount, wallet and sender number all match, the teacher gets their login details without you doing anything. Anything else waits for you on the Payments page."));
+  if (!key) { frame("payments", intro, el("button", { className: "btn", onclick: change("POST", "Now set up the phone") }, "Set up my phone")); return; }
+  frame("payments", intro,
+    el("p", { className: "notice", role: "status" }, seenAt ? `Last SMS from your phone: ${formatDate(seenAt, true)}. ${seenPayment ? "It was read as a payment." : "It was not a payment message."}` : "Nothing has arrived from your phone yet."),
+    el("div", { className: "panel pad" }, el("ol", { className: "how" },
+      el("li", {}, "On the phone, install ", el("a", { href: "https://f-droid.org/packages/tech.bogomolov.incomingsmsgateway/", target: "_blank", rel: "noopener" }, "Incoming SMS to URL Forwarder"), ". It is free and open source, and is not on Google Play."),
+      el("li", {}, "Let it read SMS, and turn off battery saving for it so that Android does not stop it."),
+      el("li", {}, "Add one rule for each wallet, with these settings. Type the sender exactly as your SMS app shows it: bKash, NAGAD or upay."),
+      el("li", {}, "Come back here after the next payment to see that its SMS was read."))),
+    el("div", { className: "panel pad stack" }, setting("URL", url), setting("Text filter", "(?i)received"),
+      setting("JSON message", `{"key":"${key}","from":"%from%","text":"%text%"}`),
+      el("p", { className: "muted small" }, "Keep the message private: anyone who has the key can fake a payment. The text filter keeps codes and other messages on your phone.")),
+    el("div", { className: "row" }, el("button", { className: "btn plain", onclick: change("POST", "New key made") }, "Make a new key"), el("button", { className: "btn danger", onclick: change("DELETE", "Automatic checking is off") }, "Turn off")));
 }
 
 async function receivePayment(button, p) {

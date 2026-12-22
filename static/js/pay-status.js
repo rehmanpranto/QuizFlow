@@ -19,7 +19,7 @@ async function check() {
   }
   const key = data.status + (data.password || "");
   if (key !== shown) { shown = key; box.replaceChildren(...VIEWS[data.status](data)); }
-  if (data.status === "pending") setTimeout(check, 10000);
+  if (data.status === "pending") setTimeout(check, 5000);
 }
 
 const summary = (d) => el("p", { className: "muted" }, `${d.plan}, ${d.amount} BDT. Transaction ${d.trxId}.`);

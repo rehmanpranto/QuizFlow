@@ -7,17 +7,20 @@ import os
 from flask import Blueprint, Response, g, session
 from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import contains_eager, defer
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .core import (ApiError, apply_totals, body, check_rate, client_key, int_field, iso, load_staff, new_code,
                    ok, record_rate, staff_required, text_field)
-from .models import Attempt, PaymentRequest, Question, Quiz, Submission, Teacher, User, db, utcnow
+from .models import Attempt, PaymentRequest, Question, Quiz, Submission, Teacher, db, utcnow
 
 bp = Blueprint("studio", __name__, url_prefix="/api")
 
 # pbkdf2 rather than scrypt, which some Python builds lack.
 HASH = "pbkdf2:sha256:600000"
-DUMMY_HASH = generate_password_hash("unused", method=HASH)
+# Written out because computing it would slow down every cold start.
+DUMMY_HASH = ("pbkdf2:sha256:600000$aMbkhWap7crhq2E3$4322852b6bda5ea70a6660"
+              "34eaee7a6b7634e212b7089faa1eb26b999ffeaafa")
 
 
 def _me():
@@ -278,7 +281,8 @@ def delete_quiz(quiz_id):
 # --- Results
 
 def _my_submissions():
-    query = Submission.query.join(User, User.id == Submission.user_id)
+    # contains_eager: without it, every student in the list costs one more query.
+    query = Submission.query.join(Submission.user).options(contains_eager(Submission.user))
     if g.role == "teacher":
         query = query.join(Quiz, Quiz.id == Submission.quiz_id).filter(Quiz.owner_id == g.teacher.id)
     return query
@@ -292,7 +296,8 @@ def _titles(rows):
 @bp.get("/studio/results")
 @staff_required
 def results():
-    rows = _my_submissions().order_by(Submission.submitted_at.desc()).limit(500).all()
+    rows = _my_submissions().options(defer(Submission.detailed_results)).order_by(
+        Submission.submitted_at.desc()).limit(500).all()
     titles = _titles(rows)
     return ok(results=[{
         "id": s.id, "student": s.user.name, "email": s.user.email, "quizId": s.quiz_id,
@@ -345,7 +350,8 @@ def _csv_safe(value):
 @bp.get("/studio/results.csv")
 @staff_required
 def results_csv():
-    rows = _my_submissions().order_by(Submission.submitted_at.desc()).all()
+    rows = _my_submissions().options(defer(Submission.detailed_results)).order_by(
+        Submission.submitted_at.desc()).all()
     titles = _titles(rows)
     out = io.StringIO()
     writer = csv.writer(out)

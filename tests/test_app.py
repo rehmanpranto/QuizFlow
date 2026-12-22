@@ -1,9 +1,9 @@
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 
-from quizflow import OLD_URLS, create_app
+from quizflow import OLD_URLS, create_app, wallet_sms
 from quizflow.models import Attempt, Question, Quiz, Teacher, db, utcnow
 
 
@@ -363,3 +363,107 @@ def test_correct_answer_formats(stored, index):
 
 def test_old_time_limits():
     assert Quiz(time_limit=1200).minutes == 20 and Quiz(time_limit=45).minutes == 45
+
+
+BKASH_SMS = ("You have received Tk {amount} from {payer}. Ref {ref}. Fee Tk 0.00. Balance Tk 9,000.00. "
+             "TrxID {trx} at 22/12/2026 18:30")
+NAGAD_SMS = "Money Received.\nAmount: Tk {amount}\nSender: {payer}\nRef: {ref}\nTxnID: {trx}\nBalance: Tk 9,000.00"
+
+
+def phone(browser, admin):
+    key = admin("POST", "/studio/phone")["key"]
+
+    def send(sender="bKash", template=BKASH_SMS, expect=200, key=key, **over):
+        values = {"amount": "500.00", "payer": "01712345678", "ref": "1", "trx": "TRX12345", **over}
+        # No X-QuizFlow header: the forwarding app cannot be relied on to send one.
+        r = browser().client.post("/api/sms", json={"key": key, "from": sender, "text": template.format(**values)})
+        assert r.status_code == expect, r.text
+        return r.get_json()
+    return send
+
+
+@pytest.mark.parametrize("sms_first", [True, False])
+@pytest.mark.parametrize("sender,template,method", [("bKash", BKASH_SMS, "BKASH"), ("NAGAD", NAGAD_SMS, "NAGAD")])
+def test_sms_approves_a_matching_payment(admin, browser, sms_first, sender, template, method):
+    send = phone(browser, admin)
+    if sms_first:
+        assert send(sender, template)["approved"] is False
+        token = send_payment(browser, method=method)
+    else:
+        token = send_payment(browser, method=method)
+        assert send(sender, template)["approved"] is True
+    seen = browser()("POST", "/payments/status", token=token)
+    assert seen["status"] == "approved"
+    browser()("POST", "/staff/login", username="t@school.edu", password=seen["password"])
+    # The phone may send it again, and nobody else can use the same money.
+    assert send(sender, template)["approved"] is False
+    send_payment(browser, email="thief@x.co", method=method, expect=409)
+    assert len(admin("GET", "/studio/teachers")["teachers"]) == 1
+    assert admin("GET", "/studio/phone")["seenPayment"] is True
+
+
+@pytest.mark.parametrize("sms", [
+    {"amount": "499.99"}, {"payer": "01812345678"}, {"trx": "OTHER999"}, {"sender": "+8801712345678"},
+    {"sender": "NAGAD"}, {"amount": "1.00", "ref": "Tk 500.00 from 01712345678"}, {"ref": "TrxID FAKE1234"},
+    {"template": "Your bKash verification code is 123456"},
+    {"template": "Send Money Tk {amount} to {payer} successful. TrxID {trx}"}])
+def test_sms_that_does_not_match_waits_for_the_admin(admin, browser, sms):
+    send = phone(browser, admin)
+    token = send_payment(browser)
+    assert not send(**sms).get("approved")
+    assert browser()("POST", "/payments/status", token=token)["status"] == "pending"
+    assert admin("GET", "/studio/teachers")["teachers"] == []
+
+
+def test_sms_needs_the_current_key(admin, browser):
+    no_key = {"key": "", "from": "bKash", "text": "x"}
+    assert browser().client.post("/api/sms", json=no_key).status_code == 403
+    browser()("GET", "/studio/phone", expect=401)
+    old = phone(browser, admin)
+    send = phone(browser, admin)
+    old(expect=403)
+    send(key=None, expect=403)
+    send_payment(browser, plan="Premium")
+    send(payer="01712****78", amount="1,000.00")
+    assert "1000 BDT" in admin("GET", "/studio/payments")["payments"][0]["sms"]
+    send(trx="EARLY123")
+    admin("DELETE", "/studio/phone")
+    send(expect=403)
+    # What the old key sent no longer counts.
+    late = send_payment(browser, trxId="EARLY123")
+    assert browser()("POST", "/payments/status", token=late)["status"] == "pending"
+
+
+def test_wallet_amounts_and_hidden_digits():
+    text = BKASH_SMS.format(amount="1,500.50", payer="01712****78", ref="x", trx="abc123xyz")
+    assert wallet_sms.parse(" BKASH ", text) == {
+        "method": "BKASH", "amount": 1500, "payer": "01712****78", "trx_id": "ABC123XYZ"}
+    assert wallet_sms.same_number("01712****78", "01712345678")
+    assert not wallet_sms.same_number("01712****78", "01712345679")
+    assert not wallet_sms.same_number("01712****78", None)
+
+
+def test_results_do_not_query_once_per_student(app, admin, browser):
+    make_quiz(admin)
+    for n in range(4):
+        s = browser()
+        join(s, email=f"s{n}@x.co")
+        s("POST", "/quiz/start")
+        s("POST", "/quiz/submit", answers={})
+    count = []
+    with app.app_context():
+        engine = db.engine
+    event.listen(engine, "before_cursor_execute", lambda *a: count.append(1))
+    assert len(admin("GET", "/studio/results")["results"]) == 4
+    assert len(count) == 1
+
+
+def test_cache_headers(app):
+    c = app.test_client()
+    page = c.get("/pay")
+    assert page.headers["Vercel-CDN-Cache-Control"] == "max-age=86400" and "Set-Cookie" not in page.headers
+    assert "immutable" in c.get("/static/css/app.css?v=1").headers["Cache-Control"]
+    assert "immutable" not in c.get("/static/css/app.css").headers.get("Cache-Control", "")
+    for path in ("/api/health", "/nope"):
+        assert "Vercel-CDN-Cache-Control" not in c.get(path).headers
+    assert c.get("/api/health").headers["Cache-Control"] == "no-store"

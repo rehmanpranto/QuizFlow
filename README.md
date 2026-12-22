@@ -31,6 +31,14 @@ Tables are created on the first API request. An older QuizFlow database is upgra
 
 On any other host, run `gunicorn app:app` and set `TRUST_PROXY=true` if it sits behind a reverse proxy.
 
+Set the function region in `vercel.json` to the one nearest the database (`sin1` for a database in Singapore). Every request makes several queries, so a distant database makes the whole site slow.
+
+## Check payments automatically
+
+An Android phone that receives the wallet's SMS can forward it to `POST /api/sms`. Open **Payments → Automatic checking** in the studio and follow the steps there. A payment is approved only when the wallet, TrxID, sender number and amount all agree; everything else waits for the admin. Only the parsed payment is stored, never the text of a message.
+
+The Upay format has not been checked against a real message. If one is not recognised, its payment simply waits for the admin.
+
 ## Tests
 
 ```bash
@@ -46,13 +54,14 @@ TEST_DATABASE_URL=postgresql://localhost/quizflow_test pytest   # wipes that dat
 | `quizflow/student.py` | Joining, taking and submitting a quiz |
 | `quizflow/studio.py` | Staff sign-in, quiz editing, results |
 | `quizflow/billing.py` | Plans, payments, teacher accounts |
+| `quizflow/wallet_sms.py` | Reads "money received" SMS |
 | `quizflow/schema.py` | Table creation and upgrades |
 | `templates/`, `static/` | Pages, styles, scripts, fonts |
 
 ## Known limits
 
 - Student email addresses are not verified, so someone who knows the code can sit a quiz under another person's address. Results stay private to the browser that took the quiz.
-- Payments are checked by hand. There is no bKash, Nagad or Upay API integration.
+- There is no bKash, Nagad or Upay API integration. Payments are checked by hand, or from the SMS on the admin's phone (below).
 
 ## License
 

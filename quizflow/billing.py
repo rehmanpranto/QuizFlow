@@ -1,4 +1,4 @@
-"""Teacher plans, paid by bKash, Nagad or Upay and approved by an admin."""
+"""Teacher plans, paid by bKash, Nagad or Upay. An admin approves them, or an SMS from the admin's phone does."""
 import base64
 import hashlib
 import hmac
@@ -9,13 +9,13 @@ from datetime import timedelta
 
 from flask import Blueprint, current_app, request
 from sqlalchemy import update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.security import generate_password_hash
 
-from . import mailer
+from . import mailer, wallet_sms
 from .core import (ApiError, admin_required, body, check_rate, client_key, email_field, iso, ok, record_rate,
                    text_field)
-from .models import PaymentRequest, Teacher, db, utcnow
+from .models import PaymentRequest, Setting, Teacher, WalletReceipt, db, utcnow
 from .studio import HASH
 
 bp = Blueprint("billing", __name__, url_prefix="/api")
@@ -29,6 +29,7 @@ PLANS = {
 WALLETS = {"BKASH": "bKash", "NAGAD": "Nagad", "UPAY": "Upay"}
 DEFAULT_NUMBER = "01759954385"
 NOT_FOUND = "We could not find this transaction in our account."
+BY_SMS = "Matched to the SMS automatically"
 
 
 def wallets():
@@ -84,6 +85,8 @@ def submit_payment():
         db.session.rollback()
         raise ApiError("This transaction ID has already been used. Check it and try again.", 409)
 
+    if _approve_by_sms(trx_id):  # the SMS usually arrives before the form is filled in
+        return ok(token=token)
     link = f"{request.url_root}pay/status#{token}"
     mailer.notify_admin(f"QuizFlow payment to check: {trx_id}",
                         f"{email} says they sent {plan['price']} BDT by {WALLETS[method]} from {match.group(1)} "
@@ -115,10 +118,14 @@ def payment_status():
 @bp.get("/studio/payments")
 @admin_required
 def list_payments():
-    rows = PaymentRequest.query.order_by(PaymentRequest.status != "pending", PaymentRequest.created_at.desc()).limit(300)
+    rows = PaymentRequest.query.order_by(
+        PaymentRequest.status != "pending", PaymentRequest.created_at.desc()).limit(300).all()
+    pending = [p.trx_id for p in rows if p.status == "pending"]
+    seen = {r.trx_id: f"The {WALLETS[r.method]} SMS says {r.amount} BDT from {r.payer}." for r in
+            WalletReceipt.query.filter(WalletReceipt.trx_id.in_(pending))} if pending else {}
     return ok(payments=[{"id": p.id, "email": p.email, "trxId": p.trx_id, "plan": p.plan, "amount": p.amount,
                          "method": WALLETS.get(p.method, "bKash"), "sender": p.sender, "status": p.status,
-                         "reason": p.reason, "createdAt": iso(p.created_at)} for p in rows])
+                         "reason": p.reason, "sms": seen.get(p.trx_id), "createdAt": iso(p.created_at)} for p in rows])
 
 
 def _claim(payment_id, status, reason=None):
@@ -132,10 +139,9 @@ def _claim(payment_id, status, reason=None):
     return db.session.get(PaymentRequest, payment_id)
 
 
-@bp.post("/studio/payments/<int:payment_id>/approve")
-@admin_required
-def approve(payment_id):
-    payment = _claim(payment_id, "approved")
+def _activate(payment_id, reason=None):
+    """Approves a payment, then creates or renews the teacher's account and emails them."""
+    payment = _claim(payment_id, "approved", reason)
     teacher = Teacher.query.filter_by(email=payment.email).first()
     password = None
     now = utcnow()
@@ -156,7 +162,101 @@ def approve(payment_id):
     text += (f"First password: {password}\n\nYou will be asked to choose your own when you sign in."
              if password else "Use the password you already have.")
     emailed = mailer.send(teacher.email, "Your QuizFlow account is ready", text)
-    return ok(email=teacher.email, password=password, emailed=emailed)
+    return {"email": teacher.email, "password": password, "emailed": emailed}
+
+
+@bp.post("/studio/payments/<int:payment_id>/approve")
+@admin_required
+def approve(payment_id):
+    return ok(**_activate(payment_id))
+
+
+# --- Automatic approval: the admin's phone passes on the wallet's SMS
+
+def _approve_by_sms(trx_id):
+    """Approves a waiting payment if the wallet's own SMS agrees with every detail.
+
+    Runs after the SMS is stored and after the form is stored, so either can come first.
+    """
+    receipt = WalletReceipt.query.filter_by(trx_id=trx_id).first()
+    payment = PaymentRequest.query.filter_by(trx_id=trx_id, status="pending").first()
+    if (not receipt or not payment or receipt.method != payment.method or receipt.amount < payment.amount
+            or not wallet_sms.same_number(receipt.payer, payment.sender)):
+        return False  # stays in the list for the admin
+    payment_id, email, plan, amount = payment.id, payment.email, payment.plan, receipt.amount
+    try:
+        _activate(payment_id, BY_SMS)
+    except ApiError:  # someone else reviewed it a moment ago
+        return False
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception("Could not approve payment %s automatically", payment_id)
+        return False
+    mailer.notify_admin(f"QuizFlow payment approved: {trx_id}",
+                        f"{amount} BDT arrived from {email} for {plan}. Their account is ready.")
+    return True
+
+
+def _set(key, value):
+    row = db.session.get(Setting, key)
+    if row:
+        row.value = value
+    else:
+        db.session.add(Setting(key=key, value=value))
+
+
+@bp.post("/sms")
+def receive_sms():
+    """Called by the SMS forwarding app. The key travels in the body, which is never logged."""
+    data = body()
+    key, given = db.session.get(Setting, "sms_key"), data.get("key")
+    if not key or not isinstance(given, str) or not hmac.compare_digest(given.encode(), key.value.encode()):
+        raise ApiError("This key is not valid. Copy the settings from the Payments page again.", 403)
+    sender, text = (data.get(name) if isinstance(data.get(name), str) else "" for name in ("from", "text"))
+    receipt = wallet_sms.parse(sender, text)
+    _set("sms_seen", f"{iso(utcnow())} {'payment' if receipt else 'other'}")
+    db.session.commit()
+    # Other messages still get a 200, or the phone would keep sending them. Their text is not kept.
+    if not receipt:
+        return ok(payment=False)
+    db.session.add(WalletReceipt(**receipt))
+    try:
+        db.session.commit()
+    except IntegrityError:  # the phone sent it twice
+        db.session.rollback()
+    return ok(payment=True, approved=_approve_by_sms(receipt["trx_id"]))
+
+
+@bp.get("/studio/phone")
+@admin_required
+def phone():
+    key, seen = db.session.get(Setting, "sms_key"), db.session.get(Setting, "sms_seen")
+    at, _, kind = seen.value.partition(" ") if seen else (None, "", "")
+    return ok(url=f"{request.url_root}api/sms", key=key.value if key else None, seenAt=at, seenPayment=kind == "payment")
+
+
+def _forget_phone():
+    """Also drops what the old key sent, so a leaked key cannot approve anything later."""
+    Setting.query.filter(Setting.key.in_(["sms_key", "sms_seen"])).delete()
+    WalletReceipt.query.delete()
+
+
+@bp.post("/studio/phone")
+@admin_required
+def connect_phone():
+    """Makes a new key, which also cuts off a phone that used the old one."""
+    _forget_phone()
+    _set("sms_key", secrets.token_urlsafe(24))
+    db.session.commit()
+    return phone()
+
+
+@bp.delete("/studio/phone")
+@admin_required
+def disconnect_phone():
+    _forget_phone()
+    db.session.commit()
+    return phone()
 
 
 @bp.post("/studio/payments/<int:payment_id>/reject")

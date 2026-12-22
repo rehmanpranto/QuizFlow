@@ -168,6 +168,17 @@ class PaymentRequest(db.Model):
     created_at = db.Column(db.DateTime, default=utcnow)
 
 
+class WalletReceipt(db.Model):
+    """Money the wallet says arrived, read from an SMS on the admin's phone."""
+    __tablename__ = "wallet_receipts"
+    id = db.Column(db.Integer, primary_key=True)
+    trx_id = db.Column(db.String(50), unique=True, nullable=False)
+    method = db.Column(db.String(10), nullable=False)
+    amount = db.Column(db.Integer, nullable=False)  # whole taka, rounded down
+    payer = db.Column(db.String(20), nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow)
+
+
 class Setting(db.Model):
     __tablename__ = "app_settings"
     key = db.Column(db.String(50), primary_key=True)

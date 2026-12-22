@@ -1,15 +1,33 @@
 """Creates tables and brings older QuizFlow databases up to date.
 
-Runs once per process, on the first API request. Additive only: it never
+Checked once per process, on the first API request. Additive only: it never
 drops a table, a column or a row.
 """
+import hashlib
 from threading import Lock
 
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import OperationalError, ProgrammingError
 
-from .models import db
+from .models import Setting, db
 
 _lock = Lock()
+VERSION = 1  # raise this when _add_missing_columns changes
+
+
+def _fingerprint():
+    """Changes whenever a table or column is added to the models."""
+    columns = sorted(f"{t.name}.{c.name}" for t in db.metadata.tables.values() for c in t.columns)
+    return hashlib.sha256(f"{VERSION}:{','.join(columns)}".encode()).hexdigest()
+
+
+def _up_to_date(fingerprint):
+    """One query instead of about twenty, so a new serverless instance answers sooner."""
+    try:
+        with db.engine.connect() as conn:
+            return conn.scalar(db.select(Setting.value).where(Setting.key == "schema")) == fingerprint
+    except (OperationalError, ProgrammingError):  # a new or older database has no settings table
+        return False
 
 
 def ensure_schema(app):
@@ -18,12 +36,18 @@ def ensure_schema(app):
     with _lock:
         if app.extensions.get("quizflow_schema_ready"):
             return
+        fingerprint = _fingerprint()
+        if _up_to_date(fingerprint):
+            app.extensions["quizflow_schema_ready"] = True
+            return
         with db.engine.begin() as conn:
             postgres = conn.dialect.name == "postgresql"
             if postgres:  # several serverless instances may start together
                 conn.execute(text("SELECT pg_advisory_xact_lock(774411)"))
             db.metadata.create_all(conn)
             _add_missing_columns(conn, postgres)
+            conn.execute(db.delete(Setting).where(Setting.key == "schema"))
+            conn.execute(db.insert(Setting).values(key="schema", value=fingerprint))
         app.extensions["quizflow_schema_ready"] = True
 
 
