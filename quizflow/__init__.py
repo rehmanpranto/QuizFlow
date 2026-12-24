@@ -98,9 +98,9 @@ def create_app(overrides=None):
     db.init_app(app)
     app.session_interface = Sessions()
 
-    from . import billing, student, studio
+    from . import billing, promos, student, studio
     from .emails import routes as emails
-    for module in (student, studio, billing, emails):
+    for module in (student, studio, billing, promos, emails):
         app.register_blueprint(module.bp)
     _register_guards(app)
     _register_pages(app, billing, on_vercel)

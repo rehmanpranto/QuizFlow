@@ -3,14 +3,18 @@
 {% block main %}
 <div class="wrap narrow band">
   <form class="stack-lg" id="pay" novalidate>
-    <div class="stack"><h1>Get a teacher account</h1><p class="muted">Pay from your phone, then tell us about the payment. Your login details appear as soon as we confirm it.</p></div>
+    <div class="stack"><h1>Get a teacher account</h1><p class="muted" data-paid>Pay from your phone, then tell us about the payment. Your login details appear as soon as we confirm it.</p></div>
     <fieldset><legend class="label">1. Choose your plan</legend><div class="pick">{% for name, plan in plans.items() %}
       <label><input type="radio" name="plan" value="{{ name }}" data-price="{{ plan.price }}" {{ 'checked' if name == selected }}><span>{{ name }}</span><span class="num">{{ plan.price }} BDT</span></label>
     {% endfor %}</div></fieldset>
-    <fieldset><legend class="label">2. Choose how you pay</legend><div class="pick">{% for w in wallets %}
+    <div class="stack">
+      <label class="field"><span>Promo code (optional)</span><span class="joined"><input class="trx" name="promo" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn plain" type="button" id="apply">Apply</button></span></label>
+      <p id="promo-note" role="status" hidden></p>
+    </div>
+    <fieldset data-paid><legend class="label">2. Choose how you pay</legend><div class="pick">{% for w in wallets %}
       <label><input type="radio" name="method" value="{{ w.id }}" data-name="{{ w.name }}" data-number="{{ w.number }}" {{ 'checked' if loop.first }}><span>{{ w.name }}</span></label>
     {% endfor %}</div></fieldset>
-    {% if wallets %}<section class="sheet stack" aria-live="polite">
+    {% if wallets %}<section class="sheet stack" aria-live="polite" data-paid>
       <h2 class="label">3. Send Money in your <span data-wallet>{{ wallets[0].name }}</span> app</h2>
       <p class="row between"><strong class="bigcode num" id="number">{{ wallets[0].number }}</strong><button class="btn plain small" type="button" id="copy">Copy</button></p>
       <ol class="how">
@@ -19,16 +23,16 @@
         <li>Amount: <strong class="num" id="amount">{{ plans[selected].price }} BDT</strong></li>
         <li>Confirm with your PIN and keep the TrxID from the SMS.</li>
       </ol>
-    </section>{% else %}<p class="notice">Payment details are not set up yet. Try again later.</p>{% endif %}
+    </section>{% else %}<p class="notice" data-paid>Payment details are not set up yet. Try again later.</p>{% endif %}
     <div class="stack">
-      <h2 class="label">4. Tell us about the payment</h2>
+      <h2 class="label"><span data-paid>4. Tell us about the payment</span><span data-free hidden>2. Your account</span></h2>
       <label class="field"><span>Your email address</span><input name="email" type="email" maxlength="120" autocomplete="email" required><small>You will sign in with this. To renew, use the same address as before.</small></label>
       <label class="field"><span>Your name (optional)</span><input name="fullname" maxlength="100" autocomplete="name"></label>
-      <label class="field"><span>Number you sent from</span><input name="sender" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="01XXXXXXXXX" required></label>
-      <label class="field"><span>Transaction ID (TrxID)</span><input class="trx" name="trxId" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="From your confirmation SMS" required></label>
+      <label class="field" data-paid><span>Number you sent from</span><input name="sender" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="01XXXXXXXXX" required></label>
+      <label class="field" data-paid><span>Transaction ID (TrxID)</span><input class="trx" name="trxId" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="From your confirmation SMS" required></label>
       <p class="error" role="alert"></p>
-      <button class="btn full">I have paid</button>
-      <p class="muted small">We never ask for your PIN. Only send money to the number shown on this page.</p>
+      <button class="btn full"><span data-paid>I have paid</span><span data-free hidden>Activate for free</span></button>
+      <p class="muted small" data-paid>We never ask for your PIN. Only send money to the number shown on this page.</p>
     </div>
   </form>
 </div>

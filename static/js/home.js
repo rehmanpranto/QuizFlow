@@ -53,6 +53,7 @@ draw(false);
   const film = document.getElementById("film");
   const scenes = [...film.querySelectorAll(".scene")], cues = [...film.querySelectorAll(".cues li")];
   const pause = document.getElementById("film-pause");
+  const play = document.getElementById("film-play");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   let paused = false;
 
@@ -69,7 +70,7 @@ draw(false);
   const setPaused = (value) => {
     paused = value;
     film.classList.toggle("paused", paused);
-    if (!paused) film.classList.add("playing");
+    if (!paused) { film.classList.add("playing"); play.hidden = true; }
     pause.textContent = paused ? "Play" : "Pause";
   };
   cues.forEach((cue, i) => {
@@ -78,6 +79,8 @@ draw(false);
   });
   pause.addEventListener("click", () => setPaused(!paused));
   // Someone who asked their device for less motion gets still pictures and a Play button.
+  play.hidden = !still.matches;
+  play.addEventListener("click", () => { setPaused(false); show(0); pause.focus({ preventScroll: true }); });
   setPaused(still.matches);
   pause.hidden = false;
   show(0);

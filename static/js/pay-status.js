@@ -18,11 +18,11 @@ async function check() {
     return;
   }
   const key = data.status + (data.password || "");
-  if (key !== shown) { shown = key; box.replaceChildren(...VIEWS[data.status](data)); }
+  if (key !== shown) { shown = key; if (data.emailed) sendWaitingEmails(); box.replaceChildren(...VIEWS[data.status](data)); }
   if (data.status === "pending") setTimeout(check, 5000);
 }
 
-const summary = (d) => el("p", { className: "muted" }, `${d.plan}, ${d.amount} BDT. Transaction ${d.trxId}.`);
+const summary = (d) => el("p", { className: "muted" }, !d.amount ? `${d.plan}, free with promo code ${d.promo}.` : `${d.plan}, ${d.amount} BDT. Transaction ${d.trxId}.`);
 const copy = (text, label) => el("button", { className: "btn plain small", "aria-label": `Copy ${label}`, onclick: async () => {
   try { await navigator.clipboard.writeText(text); toast("Copied"); } catch { toast("Could not copy. Select it and copy it yourself."); }
 } }, "Copy");
@@ -35,7 +35,11 @@ const VIEWS = {
     summary(d),
     el("p", { className: "muted small" }, "Keep this link private. Anyone who has it can see your first password."),
   ],
-  approved: (d) => (d.password ? [
+  approved: (d) => (d.emailed ? [
+    el("h1", {}, "Your free plan is ready"), summary(d),
+    el("p", {}, "We are sending your password to ", el("strong", {}, d.email), ". If nothing arrives after a few minutes, look in your spam folder."),
+    el("a", { className: "btn full", href: "/admin" }, "Sign in"),
+  ] : d.password ? [
     el("h1", {}, "Your account is ready"),
     detail("Email", d.email), detail("First password", d.password),
     el("p", { className: "muted" }, "This password keeps working until you change it. You can do that under Account."),

@@ -160,6 +160,8 @@ input.code::placeholder { letter-spacing: .02em; font-weight: 400; font-size: 1.
 
 .film { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: center; margin-top: 2rem; }
 .stage { position: relative; height: 27rem; overflow: hidden; background: var(--rose-tint); border: 1px solid var(--rose-line); border-radius: var(--radius); }
+.screen { position: relative; }
+.film-play { position: absolute; inset: auto 0 1.25rem; margin-inline: auto; width: max-content; }
 .scene { position: absolute; inset: 0; display: none; padding: 1.5rem; }
 .scene.on { display: grid; place-content: center; justify-items: center; gap: 1.5rem; text-align: center; }
 .scene .sheet { position: relative; text-align: left; box-shadow: .5rem .5rem 0 var(--rose-line); animation: feed .6s cubic-bezier(.2, .8, .2, 1) both; }
@@ -243,6 +245,8 @@ input.code::placeholder { letter-spacing: .02em; font-weight: 400; font-size: 1.
 .plan { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.5rem; display: flex; flex-direction: column; gap: .35rem; }
 .plan strong { font-size: 1.75rem; line-height: 1.2; }
 .plan .btn { margin-top: 1rem; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; }
+.field > .joined { display: flex; gap: .5rem; margin: 0; } .joined input { flex: 1; min-width: 0; }
 .pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
 .pick label { position: relative; border: 1px solid #8f95a1; border-radius: var(--radius); padding: .6rem .75rem; cursor: pointer; }
 .pick input { position: absolute; opacity: 0; }

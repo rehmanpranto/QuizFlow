@@ -12,7 +12,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.security import generate_password_hash
 
-from . import mailer, wallet_sms
+from . import mailer, promos, wallet_sms
 from .core import (ApiError, admin_required, body, check_rate, client_key, email_field, iso, ok, record_rate,
                    text_field)
 from .emails import config as email_config, service as emails
@@ -32,6 +32,7 @@ PLANS = {
 TRIAL = {"name": "Free trial", "quizzes": 1, "students": 30, "days": 30}
 TRIALS_PER_DAY = 40  # each one costs an email, and Resend's free plan sends 100 a day
 WALLETS = {"BKASH": "bKash", "NAGAD": "Nagad", "UPAY": "Upay"}
+METHODS = {**WALLETS, "PROMO": "Promo code"}
 DEFAULT_NUMBER = "01759954385"
 NOT_FOUND = "We could not find this transaction in our account."
 BY_SMS = "Matched to the SMS automatically"
@@ -105,6 +106,47 @@ def start_trial():
     return ok()
 
 
+@bp.post("/payments/promo")
+def check_promo():
+    """What a promo code is worth, before anyone pays."""
+    key = client_key("promo")
+    check_rate(key, 15, 60)
+    try:
+        promo = promos.find(text_field(body(), "code", "The promo code", 30))
+        if promos.problem(promo):
+            raise ApiError(promos.problem(promo), 409)
+    except ApiError:
+        record_rate(key)  # only wrong codes count, so that nobody can guess their way to a free plan
+        raise
+    return ok(code=promo.code, percent=promo.percent, plan=promo.plan,
+              prices={name: promos.price(promo, plan["price"]) for name, plan in PLANS.items()
+                      if promo.plan in (None, name)})
+
+
+def _activate_free(promo, email, name, plan):
+    """A code that takes off everything opens the plan at once. Nothing is left for the admin to check."""
+    teacher = Teacher.query.filter_by(email=email).first()
+    if teacher and not teacher.is_active:
+        raise ApiError("This promo code cannot be used with this email address.", 409)
+    refused = promos.claim(promo, _inbox(email))
+    if refused:
+        db.session.rollback()
+        raise ApiError(refused, 409)
+    token = secrets.token_urlsafe(24)
+    payment = PaymentRequest(trx_id=f"PROMO-{secrets.token_hex(6).upper()}", email=email, name=name, plan=plan, amount=0,
+                             method="PROMO", token_hash=_hash(token), promo_id=promo.id, promo_code=promo.code)
+    db.session.add(payment)
+    try:
+        db.session.commit()
+    except IntegrityError:  # sent twice at the same moment
+        db.session.rollback()
+        raise ApiError(promos.REPEATED, 409)
+    code = payment.promo_code
+    _activate(payment.id)
+    mailer.notify_admin(f"QuizFlow promo code used: {code}", f"{email} opened the {plan} plan for free with {code}.")
+    return ok(token=token)
+
+
 @bp.post("/payments")
 def submit_payment():
     key = client_key("payment")
@@ -116,6 +158,14 @@ def submit_payment():
         raise ApiError("Choose a plan.")
     email = email_field(data)
     name = text_field(data, "name", "Your name", 100, required=False) or None
+    code = text_field(data, "promo", "The promo code", 30, required=False)
+    promo, price = promos.find(code) if code else None, plan["price"]
+    if promo:
+        if promo.plan not in (None, data["plan"]):
+            raise ApiError(f"This promo code is only for the {promo.plan} plan.", 409)
+        price = promos.price(promo, price)
+        if not price:
+            return _activate_free(promo, email, name, data["plan"])
     method = str(data.get("method") or "")
     if method not in {w["id"] for w in wallets()}:
         raise ApiError("Choose how you paid.")
@@ -128,7 +178,10 @@ def submit_payment():
         raise ApiError("Enter the transaction ID from your confirmation SMS. It has only letters and numbers.")
 
     token = secrets.token_urlsafe(24)
-    values = {"email": email, "name": name, "plan": data["plan"], "amount": plan["price"], "method": method,
+    # The money has already been sent, so a code that ran out a moment ago is left for the admin to judge.
+    note = promos.claim(promo, _inbox(email)) if promo else None
+    values = {"email": email, "name": name, "plan": data["plan"], "amount": price, "method": method,
+              "promo_id": promo.id if promo else None, "promo_code": promo.code if promo else None, "promo_note": note,
               "sender": match.group(1), "token_hash": _hash(token), "status": "pending", "reason": None,
               "reviewed_at": None, "created_at": utcnow()}
     # A transaction that was turned down can be sent again, for example after a mix-up.
@@ -146,7 +199,7 @@ def submit_payment():
         return ok(token=token)
     link = f"{request.url_root}pay/status#{token}"
     mailer.notify_admin(f"QuizFlow payment to check: {trx_id}",
-                        f"{email} says they sent {plan['price']} BDT by {WALLETS[method]} from {match.group(1)} "
+                        f"{email} says they sent {price} BDT by {WALLETS[method]} from {match.group(1)} "
                         f"for {data['plan']}.\nTransaction ID: {trx_id}\n\nCheck it: {request.url_root}admin#payments")
     mailer.send(email, "We are checking your QuizFlow payment",
                 f"Thank you. We are checking transaction {trx_id} for the {data['plan']} plan.\n\n"
@@ -163,12 +216,16 @@ def payment_status():
     if not payment:
         raise ApiError("This payment link is not valid.", 404)
     data = {"status": payment.status, "email": payment.email, "plan": payment.plan, "amount": payment.amount,
-            "trxId": payment.trx_id, "reason": payment.reason}
+            "trxId": payment.trx_id, "reason": payment.reason, "promo": payment.promo_code}
     if payment.status == "approved":
         teacher = Teacher.query.filter_by(email=payment.email).first()
         # Only until the teacher picks a password, and never for an account that already existed.
         if payment.created_account and teacher and teacher.has_first_password:
-            data["password"] = first_password(payment)
+            # Nobody paid for a free plan, so the password goes to the inbox, which proves that the address is theirs.
+            if payment.method == "PROMO" and email_config.enabled("accounts"):
+                data["emailed"] = True
+            else:
+                data["password"] = first_password(payment)
     return ok(**data)
 
 
@@ -181,7 +238,8 @@ def list_payments():
     seen = {r.trx_id: f"The {WALLETS[r.method]} SMS says {r.amount} BDT from {r.payer}." for r in
             WalletReceipt.query.filter(WalletReceipt.trx_id.in_(pending))} if pending else {}
     return ok(payments=[{"id": p.id, "email": p.email, "trxId": p.trx_id, "plan": p.plan, "amount": p.amount,
-                         "method": WALLETS.get(p.method, "bKash"), "sender": p.sender, "status": p.status,
+                         "method": METHODS.get(p.method, "bKash"), "promo": p.promo_code,
+                         "promoNote": p.promo_note, "sender": p.sender, "status": p.status,
                          "reason": p.reason, "sms": seen.get(p.trx_id), "createdAt": iso(p.created_at)} for p in rows])
 
 
@@ -219,7 +277,7 @@ def _activate(payment_id, reason=None):
         emailed = emails.send_now("accounts", payment_id)
         return {"email": teacher.email, "password": password, "emailed": emailed}
     until = teacher.expires_at.strftime("%d %B %Y")
-    text = f"Your payment is confirmed. Your {payment.plan} plan runs until {until}.\n\n"
+    text = f"{'Your payment is confirmed.' if payment.amount else 'Your promo code worked.'} Your {payment.plan} plan runs until {until}.\n\n"
     text += f"Sign in: {request.url_root}admin\nEmail: {teacher.email}\n"
     text += (f"First password: {password}\n\nYou can change it under Account."
              if password else "Use the password you already have.")
@@ -243,7 +301,8 @@ def _approve_by_sms(trx_id):
     receipt = WalletReceipt.query.filter_by(trx_id=trx_id).first()
     payment = PaymentRequest.query.filter_by(trx_id=trx_id, status="pending").first()
     if (not receipt or not payment or receipt.method != payment.method or receipt.amount != payment.amount
-            or not wallet_sms.same_number(receipt.payer, payment.sender)):
+            or not wallet_sms.same_number(receipt.payer, payment.sender)
+            or payment.promo_id):  # Lakeview Stay only knows the full prices, so a person checks the others
         return False  # stays in the list for the admin
     payment_id, email, plan, amount = payment.id, payment.email, payment.plan, receipt.amount
     try:
@@ -326,6 +385,7 @@ def disconnect_phone():
 def reject(payment_id):
     reason = text_field(body(), "reason", "The reason", 500, required=False) or NOT_FOUND
     payment = _claim(payment_id, "rejected", reason)
+    promos.release(payment, _inbox(payment.email))
     db.session.commit()
     emailed = mailer.send(payment.email, "We could not confirm your QuizFlow payment",
                           f"Transaction {payment.trx_id} was not confirmed.\n{reason}\n\n"

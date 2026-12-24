@@ -44,11 +44,11 @@ function field(label, props, hint) {
 
 // --- Navigation
 
-const VIEWS = { quizzes: showQuizzes, edit: showEditor, results: showResults, result: showResult, report: showReport, payments: showPayments, phone: showPhone, teachers: showTeachers, emails: showEmails, account: () => showPassword(false) };
+const VIEWS = { quizzes: showQuizzes, edit: showEditor, results: showResults, result: showResult, report: showReport, payments: showPayments, promos: showPromos, phone: showPhone, teachers: showTeachers, emails: showEmails, account: () => showPassword(false) };
 
 function frame(active, ...content) {
   const links = [["quizzes", "Quizzes"], ["results", "Results"],
-    ...(me.role === "admin" ? [["payments", "Payments"], ["teachers", "Teachers"], ["emails", "Emails"]] : [["account", "Account"]])];
+    ...(me.role === "admin" ? [["payments", "Payments"], ["promos", "Promo codes"], ["teachers", "Teachers"], ["emails", "Emails"]] : [["account", "Account"]])];
   root.replaceChildren(el("div", { className: "wrap studio" },
     el("nav", { className: "side", "aria-label": "Studio" }, links.map(([id, text]) => el("a", { href: "#" + id, "aria-current": id === active ? "page" : null }, text, id === "payments" && me.pendingPayments > 0 && el("strong", { "aria-label": `${me.pendingPayments} to check` }, String(me.pendingPayments))))),
     el("div", { className: "stack-lg", id: "view" }, ...content)));
@@ -346,13 +346,49 @@ async function showPayments() {
     el("p", { className: "muted" }, "Check that the money is in your bKash, Nagad or Upay account, then press Received. The teacher sees their login details straight away.")),
     payments.length ? table(["Teacher", "Paid", "TrxID", "Status"], payments.map((p) => [
       el("div", {}, el("strong", {}, p.email), el("div", { className: "muted small" }, `${p.plan} plan, sent ${formatDate(p.createdAt, true)}`)),
-      el("div", {}, el("strong", { className: "num" }, `${p.amount} BDT`), el("div", { className: "muted small" }, p.method, p.sender ? ` from ${p.sender}` : ""), p.sms && el("div", { className: "small" }, p.sms)),
+      el("div", {}, el("strong", { className: "num" }, `${p.amount} BDT`), el("div", { className: "muted small" }, p.method, p.sender ? ` from ${p.sender}` : ""), p.promo && el("div", { className: "small" }, `Code ${p.promo}`), p.promoNote && el("div", { className: "error small" }, p.promoNote), p.sms && el("div", { className: "small" }, p.sms)),
       el("span", { className: "codetext" }, p.trxId),
       p.status === "pending" ? el("div", { className: "row" },
         el("button", { className: "btn small", onclick: (e) => receivePayment(e.target, p) }, "Received"),
         el("button", { className: "btn small danger", onclick: (e) => refusePayment(e.target, p) }, "Not received"))
-        : el("span", { className: "state" + (p.status === "approved" ? " on" : ""), title: p.reason }, p.status === "approved" && p.reason ? "Received (by SMS)" : label[p.status])]))
+        : el("span", { className: "state" + (p.status === "approved" ? " on" : ""), title: p.reason }, p.status === "approved" && !p.amount ? "Free" : p.status === "approved" && p.reason ? "Received (by SMS)" : label[p.status])]))
       : emptyPanel("No payments yet", "When a teacher pays and sends the TrxID, you check it here."));
+}
+
+const localToday = () => new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10); // the date in Bangladesh
+
+async function showPromos() {
+  const { promos } = await api("/studio/promos");
+  const share = async (p) => {
+    try { await navigator.clipboard.writeText(`${location.origin}/pay?promo=${p.code}`); toast("Link copied. The code is filled in for whoever opens it."); } catch { toast("Could not copy. Send the code itself."); }
+  };
+  const error = el("p", { className: "error", role: "alert" });
+  const form = el("form", { className: "panel pad stack", noValidate: true, onsubmit: (e) => {
+    e.preventDefault();
+    const f = e.target.elements, number = (input) => input.value.trim() === "" ? null : Number(input.value);
+    busy(form.querySelector("button"), async () => {
+      const { promo } = await api("/studio/promos", { method: "POST", data: {
+        code: f.code.value, percent: number(f.percent), maxUses: number(f.uses), plan: f.plan.value, lastDay: f.last.value } });
+      await showPromos();
+      toast(`${promo.code} is ready to give out.`);
+    }, error);
+  } }, el("h2", {}, "New promo code"),
+  el("div", { className: "fields" },
+    field("Code", { name: "code", maxLength: 20, autocomplete: "off", placeholder: "EID2027" }, "Leave empty and we make one up."),
+    field("Discount (%)", { name: "percent", type: "number", min: 1, max: 100, value: "100" }, "100 means free, with no payment."),
+    field("How many people", { name: "uses", type: "number", min: 1, value: "1" }, "Empty means no limit. Each person can use it once."),
+    el("label", { className: "field" }, el("span", {}, "Plan"), el("select", { name: "plan" }, el("option", { value: "" }, "Any plan"), ["Basic", "Standard", "Premium"].map((name) => el("option", { value: name }, name)))),
+    field("Last day (optional)", { name: "last", type: "date", min: localToday() })),
+  error, el("button", { className: "btn" }, "Create code"));
+  frame("promos", el("div", { className: "stack" }, el("h1", {}, "Promo codes"),
+    el("p", { className: "muted" }, "Teachers enter a code on the payment page. A 100% code starts their plan at once. With any other code, you check the smaller payment under Payments.")), form,
+  promos.length ? table(["Code", "Used", "Status", ""], promos.map((p) => [
+    el("div", {}, el("strong", { className: "codetext" }, p.code), el("div", { className: "muted small" }, `${p.percent === 100 ? "Free" : p.percent + "% off"}, ${p.plan ? p.plan + " plan" : "any plan"}`)),
+    p.maxUses === null ? String(p.used) : `${p.used} of ${p.maxUses}`,
+    el("div", {}, el("span", { className: "state" + (p.problem ? "" : " on") }, !p.active ? "Off" : p.problem ? (p.maxUses !== null && p.used >= p.maxUses ? "Used up" : "Ended") : "On"), p.lastDay && el("div", { className: "muted small" }, `Until ${formatDate(p.lastDay)}`)),
+    el("div", { className: "row" }, !p.problem && el("button", { className: "btn small plain", onclick: () => share(p) }, "Copy link"),
+      el("button", { className: "btn small " + (p.active ? "danger" : "plain"), onclick: (e) => busy(e.target, async () => { await api(`/studio/promos/${p.id}/active`, { method: "POST", data: { active: !p.active } }); await showPromos(); }) }, p.active ? "Turn off" : "Turn on"))]))
+    : emptyPanel("No promo codes yet", "Create one above, then send the code or its link to a teacher."));
 }
 
 async function showPhone() {

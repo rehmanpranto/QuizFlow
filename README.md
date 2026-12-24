@@ -9,6 +9,7 @@ Python (Flask) and PostgreSQL, with plain HTML, CSS and JavaScript. No build ste
 - **Students** join with a code. Answers save as they work, the clock runs on the server, and each email address gets one attempt per quiz. Results can be printed or saved as a PDF.
 - **Teachers** write multiple-choice and written questions, open and close quizzes, mark written answers and download results as a CSV. They can paste questions from Word in English or Bangla, copy a quiz, take marks off for wrong answers, and shuffle the order for each student. They can ask for a selfie before a quiz starts, and see it next to the result, along with how often the student left the page. Each quiz has a merit list and a report on every question. They see only their own quizzes, and their plan limits how many they can create.
 - **Anyone** can try one quiz free, with up to 30 students, for 30 days. `TRIAL` in `quizflow/billing.py` sets the limits.
+- **Promo codes** are made by the admin. A 100% code starts a plan without a payment; with a smaller discount the admin checks the payment by hand, even when automatic checking is on.
 - **The admin** sees every quiz and result, checks bKash, Nagad and Upay payments, and manages teacher accounts. Approving a payment creates or renews the teacher's account and shows them their login details straight away.
 
 ## Run it locally

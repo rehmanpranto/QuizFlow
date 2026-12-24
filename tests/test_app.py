@@ -121,7 +121,8 @@ def test_staff_endpoints_need_a_session(app, browser):
     for rule in app.url_map.iter_rules():
         if rule.rule.startswith("/api/studio"):
             path = rule.rule.replace("<int:quiz_id>", "1").replace("<int:submission_id>", "1") \
-                .replace("<int:payment_id>", "1").replace("<int:teacher_id>", "1").replace("<int:email_id>", "1").replace("<int:photo_id>", "1")
+                .replace("<int:payment_id>", "1").replace("<int:teacher_id>", "1").replace("<int:email_id>", "1").replace("<int:photo_id>", "1") \
+                .replace("<int:promo_id>", "1")
             for method in rule.methods - {"HEAD", "OPTIONS"}:
                 b(method, path[4:], expect=401)
                 checked += 1

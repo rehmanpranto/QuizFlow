@@ -22,7 +22,7 @@ VARIABLES = {
 
 
 def build(payment_id, recipient):
-    from ..billing import WALLETS, first_password
+    from ..billing import METHODS, first_password
     p = db.session.get(PaymentRequest, payment_id)
     if not p or p.status != "approved" or p.email.lower() != recipient:
         return None
@@ -38,7 +38,7 @@ def build(payment_id, recipient):
     return {
         "TEACHER_NAME": text.clean_name(teacher.name, "Teacher"),
         "PAYMENT_AMOUNT": f"{p.amount:,} BDT", "PAYMENT_STATUS": "Confirmed", "TRANSACTION_ID": p.trx_id,
-        "PAYMENT_METHOD": WALLETS.get(p.method, "Mobile wallet"), "PAYMENT_DATE": text.when(p.reviewed_at),
+        "PAYMENT_METHOD": METHODS.get(p.method, "Mobile wallet"), "PAYMENT_DATE": text.when(p.reviewed_at),
         "SUBSCRIPTION_NAME": f"{p.plan} plan", "QUIZ_LIMIT": str(teacher.quiz_limit),
         "SUBSCRIPTION_EXPIRY": text.day(teacher.expires_at), "ACCOUNT_EMAIL": text.clean(teacher.email, "your address"),
         "SIGN_IN_PASSWORD": password, "NEXT_STEP": step, "DASHBOARD_URL": site_url("/admin"),

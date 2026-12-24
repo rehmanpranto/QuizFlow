@@ -190,6 +190,30 @@ class Trial(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
 
 
+class PromoCode(db.Model):
+    """A discount the admin gives out."""
+    __tablename__ = "promo_codes"
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(20), unique=True, nullable=False)
+    percent = db.Column(db.Integer, nullable=False)
+    plan = db.Column(db.String(50))  # empty: any plan
+    max_uses = db.Column(db.Integer)  # empty: no limit
+    used = db.Column(db.Integer, nullable=False, default=0)
+    ends_at = db.Column(db.DateTime)
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
+class PromoUse(db.Model):
+    """Each inbox can use a code once."""
+    __tablename__ = "promo_uses"
+    __table_args__ = (db.UniqueConstraint("promo_id", "inbox"),)
+    id = db.Column(db.Integer, primary_key=True)
+    promo_id = db.Column(db.Integer, db.ForeignKey("promo_codes.id"), nullable=False)
+    inbox = db.Column(db.String(120), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
 class PaymentRequest(db.Model):
     """A mobile-wallet payment waiting for an admin to check it."""
     __tablename__ = "payment_requests"
@@ -204,6 +228,9 @@ class PaymentRequest(db.Model):
     # SHA-256 of the secret in the applicant's status link.
     token_hash = db.Column(db.String(64), index=True)
     created_account = db.Column(db.Boolean)
+    promo_id = db.Column(db.Integer)
+    promo_code = db.Column(db.String(20))
+    promo_note = db.Column(db.String(100))  # why the code should not have worked, for the admin to judge
     status = db.Column(db.String(20), nullable=False, default="pending", index=True)
     reason = db.Column(db.Text)
     reviewed_at = db.Column(db.DateTime)
