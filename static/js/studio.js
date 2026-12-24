@@ -18,13 +18,18 @@ async function boot() {
   sendWaitingEmails();
 }
 
-/** Phones zoom in on a text box and stay that way, which cuts off the page that follows. People can still zoom by hand. */
-function zoomOut() {
-  if (!window.visualViewport || visualViewport.scale < 1.01) return;
-  const meta = document.querySelector("meta[name=viewport]"), normal = meta.content;
-  meta.content = normal + ", maximum-scale=1";
-  setTimeout(() => { meta.content = normal; }, 300);
+/** A phone keeps its zoom through refreshes and page changes, which cuts off the right side. Each page starts at normal size, and people can still zoom in on it. */
+let zoomTimer;
+function zoomOut(tries = 12) {
+  const meta = document.querySelector("meta[name=viewport]"), normal = "width=device-width, initial-scale=1";
+  clearTimeout(zoomTimer);
+  if (!window.visualViewport || visualViewport.scale < 1.01 || !tries) { meta.content = normal; return; }
+  // Some browsers ignore a limit on its own, but not together with a new width, so the page is one pixel wider for a moment.
+  meta.content = tries % 2 ? normal : `width=${document.documentElement.clientWidth + 1}, initial-scale=1, minimum-scale=1, maximum-scale=1`;
+  zoomTimer = setTimeout(() => zoomOut(tries - 1), 150);
 }
+// The browser puts the old zoom back at its own moment after a refresh, so look again once the page has settled.
+window.addEventListener("pageshow", () => { zoomOut(); setTimeout(() => zoomOut(), 400); setTimeout(() => zoomOut(), 1200); });
 
 function showLogin() {
   document.getElementById("account").replaceChildren(el("a", { href: "/pricing" }, "Get an account"));
@@ -87,6 +92,7 @@ async function route() {
   const view = VIEWS[name] && (me.role === "admin" || name !== "home") ? name : me.role === "admin" ? "home" : "quizzes";
   kept = {};
   closeMenu();
+  zoomOut();
   try {
     await VIEWS[view](id);
   } catch (error) {

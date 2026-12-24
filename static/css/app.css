@@ -382,6 +382,7 @@ dialog::backdrop { background: rgb(37 40 46 / .5); }
   .site-head .hide-sm { display: none; }
   .site-head nav { font-size: .875rem; }
   .site-head .wrap { gap: .75rem; }
+  .studio-head .wrap { flex-wrap: wrap; row-gap: 0; } .page-head > .row { min-width: 0; max-width: 100%; } .page-head > .row .btn { max-width: 100%; }
   #sample { box-shadow: none; }
   .toolbar > *, .toolbar input[type=search], .toolbar select { width: 100%; max-width: none; margin: 0; }
   .tabs { overflow-x: auto; } .tabs button { flex: 1 0 auto; padding-inline: .45rem; font-size: .9375rem; } .tabs button .num { margin-left: .25rem; }
