@@ -160,8 +160,6 @@ input.code::placeholder { letter-spacing: .02em; font-weight: 400; font-size: 1.
 
 .film { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: center; margin-top: 2rem; }
 .stage { position: relative; height: 27rem; overflow: hidden; background: var(--rose-tint); border: 1px solid var(--rose-line); border-radius: var(--radius); }
-.screen { position: relative; }
-.film-play { position: absolute; inset: auto 0 1.25rem; margin-inline: auto; width: max-content; }
 .scene { position: absolute; inset: 0; display: none; padding: 1.5rem; }
 .scene.on { display: grid; place-content: center; justify-items: center; gap: 1.5rem; text-align: center; }
 .scene .sheet { position: relative; text-align: left; box-shadow: .5rem .5rem 0 var(--rose-line); animation: feed .6s cubic-bezier(.2, .8, .2, 1) both; }
@@ -345,8 +343,7 @@ dialog::backdrop { background: rgb(37 40 46 / .5); }
 }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
-  /* The film may still play, but only after a press on Play. */
-  *:not(#film.playing *), *:not(#film.playing *)::before, *:not(#film.playing *)::after { animation: none !important; }
+  *, *::before, *::after { animation: none !important; }
 }
 @media print {
   .site-head, .site-foot, .no-print, #toast, .side { display: none !important; }

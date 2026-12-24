@@ -53,7 +53,6 @@ draw(false);
   const film = document.getElementById("film");
   const scenes = [...film.querySelectorAll(".scene")], cues = [...film.querySelectorAll(".cues li")];
   const pause = document.getElementById("film-pause");
-  const play = document.getElementById("film-play");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   let paused = false;
 
@@ -70,19 +69,17 @@ draw(false);
   const setPaused = (value) => {
     paused = value;
     film.classList.toggle("paused", paused);
-    if (!paused) { film.classList.add("playing"); play.hidden = true; }
     pause.textContent = paused ? "Play" : "Pause";
   };
   cues.forEach((cue, i) => {
-    cue.firstChild.addEventListener("click", () => { if (film.classList.contains("playing")) setPaused(false); show(i); });
+    cue.firstChild.addEventListener("click", () => { if (!still.matches) setPaused(false); show(i); });
     cue.querySelector(".bar").addEventListener("animationend", () => show((i + 1) % scenes.length));
   });
   pause.addEventListener("click", () => setPaused(!paused));
-  // Someone who asked their device for less motion gets still pictures and a Play button.
-  play.hidden = !still.matches;
-  play.addEventListener("click", () => { setPaused(false); show(0); pause.focus({ preventScroll: true }); });
-  setPaused(still.matches);
-  pause.hidden = false;
+  // Someone who asked their device for less motion gets still pictures, with nothing to pause.
+  const settle = () => { setPaused(still.matches); pause.hidden = still.matches; };
+  still.addEventListener("change", settle);
+  settle();
   show(0);
   // It waits until it is on screen, and stops when it is not.
   film.classList.add("away");
