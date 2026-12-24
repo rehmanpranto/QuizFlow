@@ -61,6 +61,27 @@ function field(label, props, hint) {
 
 const VIEWS = { home: showHome, quizzes: showQuizzes, edit: showEditor, results: showResults, result: showResult, report: showReport, payments: showPayments, promos: showPromos, phone: showPhone, teachers: showTeachers, emails: showEmails, account: () => showPassword(false) };
 
+/** A teacher's side menu slides away after a while, and comes back when the mouse is at the left edge.
+    The stylesheet does this only on wide screens with a mouse. */
+const TUCK_AFTER = 5000;
+let tucked = false, tuckTimer;
+function tuckAway(studio, side, wasOpen) {
+  studio.classList.add("tucks");
+  studio.classList.toggle("tucked", tucked);
+  side.classList.toggle("peek", tucked && wasOpen);  // a new page must not close the menu under the mouse
+  clearTimeout(tuckTimer);
+  const tuck = () => {
+    if (side.matches(":hover, :focus-within")) { tuckTimer = setTimeout(tuck, 1000); return; }
+    tucked = true;
+    studio.classList.add("tucked");
+  };
+  if (!tucked) tuckTimer = setTimeout(tuck, TUCK_AFTER);
+}
+document.addEventListener("pointermove", (e) => {
+  const side = document.querySelector(".side.peek");
+  if (side && !side.contains(e.target)) side.classList.remove("peek");
+});
+
 function frame(active, ...content) {
   const groups = me.role === "admin"
     ? [[null, [["home", "Overview"]]], ["Teaching", [["quizzes", "Quizzes"], ["results", "Results"]]],
@@ -74,9 +95,11 @@ function frame(active, ...content) {
   const toggle = el("button", { className: "side-toggle", type: "button", "aria-expanded": "false", onclick: () => {
     toggle.setAttribute("aria-expanded", String(list.classList.toggle("open")));
   } }, el("span", {}, current ? current[1] : "Menu"), active !== "payments" && badge());
-  root.replaceChildren(el("div", { className: "studio" },
-    el("nav", { className: "side", "aria-label": "Studio" }, toggle, list),
-    el("div", { className: "view", id: "view" }, ...content)));
+  const wasOpen = Boolean(root.querySelector(".side")?.matches(":hover"));
+  const side = el("nav", { className: "side", "aria-label": "Studio" }, toggle, list);
+  const studio = el("div", { className: "studio" }, side, el("div", { className: "view", id: "view" }, ...content));
+  if (me.role === "teacher") tuckAway(studio, side, wasOpen);
+  root.replaceChildren(studio);
 }
 
 /** The top of every page: its name, one line about it, and what you can do there. */

@@ -293,6 +293,21 @@ input.code::placeholder { letter-spacing: .02em; font-weight: 400; font-size: 1.
 .side a[aria-current] { background: var(--rose-tint); font-weight: 600; }
 .side a[aria-current]::before { background: var(--ink); border-color: var(--ink); }
 .badge { margin-left: auto; min-width: 1.5rem; padding: 0 .4rem; border-radius: 1rem; background: var(--rose); color: #fff; font-size: .8125rem; line-height: 1.5rem; text-align: center; }
+/* A teacher's menu tucks itself away. A strip stays at the edge, and pointing at it brings the menu back over the page. */
+@media (min-width: 56.01rem) and (hover: hover) and (pointer: fine) {
+  .tucks .side { position: relative; z-index: 7; width: 15rem; }
+  .tucks .side-links::after { content: ""; position: absolute; top: 2.3rem; right: .5rem; width: .5rem; height: .5rem; border: solid var(--ink); border-width: 2px 2px 0 0; transform: rotate(45deg); opacity: 0; }
+  .tucked { grid-template-columns: 1.5rem minmax(0, 1fr); }
+  .tucked .side:not(:hover, :focus-within, .peek) { transform: translateX(-13.5rem); }
+  .tucked .side:not(:hover, :focus-within, .peek) .side-links > div { opacity: 0; }
+  .tucked .side:not(:hover, :focus-within, .peek) .side-links::after { opacity: 1; }
+  .tucked .side:is(:hover, :focus-within, .peek) { box-shadow: .5rem 0 1.5rem rgb(37 40 46 / .14); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tucks { transition: grid-template-columns .3s ease; }
+  .tucks .side { transition: transform .25s ease .2s; } .tucks .side:hover { transition-delay: 0s; }
+  .tucks .side-links > div { transition: opacity .2s ease; }
+}
 .view { width: 100%; max-width: 74rem; padding: 2rem clamp(1rem, 3vw, 2.5rem) 4rem; }
 .view > * + * { margin-top: 2rem; }
 .view h2 { font-size: 1.125rem; letter-spacing: 0; }
