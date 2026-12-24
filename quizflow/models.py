@@ -3,11 +3,14 @@
 Table names match the original app so an existing database keeps working;
 schema.py adds any columns that are missing.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
+
+
+PHOTO_LIFE = timedelta(days=30)
 
 
 def utcnow():
@@ -57,6 +60,7 @@ class Quiz(db.Model):
     duration_minutes = db.Column(db.Integer)
     pass_mark = db.Column(db.Integer)
     show_answers = db.Column(db.Boolean)
+    ask_photo = db.Column(db.Boolean)  # students take a selfie before they start
     is_active = db.Column(db.Boolean, default=False)
     quiz_access_code = db.Column(db.String(20), unique=True)
     owner_id = db.Column(db.Integer, index=True)  # teacher_accounts.id; NULL = admin
@@ -133,6 +137,16 @@ class Attempt(db.Model):
     deadline = db.Column(db.DateTime, nullable=False)
     answers = db.Column(db.JSON, nullable=False, default=dict)
     submitted_at = db.Column(db.DateTime)
+
+
+class Selfie(db.Model):
+    """A photo taken before a quiz, one for each browser that opens the attempt. Kept for 30 days."""
+    __tablename__ = "selfies"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    quiz_id = db.Column(db.Integer, db.ForeignKey("quizzes.id"), nullable=False, index=True)
+    image = db.Column(db.LargeBinary)  # JPEG; NULL when the student went on without a camera
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
 
 
 class Submission(db.Model):

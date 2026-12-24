@@ -142,7 +142,7 @@ const blankWritten = () => ({ type: "written", text: "", sampleAnswer: "", maxWo
 
 async function showEditor(id) {
   const isNew = !id || id === "new";
-  const quiz = isNew ? { title: "", description: "", minutes: 20, passMark: 50, showAnswers: true, code: "", questions: [blankChoice()] }
+  const quiz = isNew ? { title: "", description: "", minutes: 20, passMark: 50, showAnswers: true, askPhoto: false, code: "", questions: [blankChoice()] }
     : (await api(`/studio/quizzes/${id}`)).quiz;
   quiz.questions.forEach((q) => { if (q.type !== "written") while (q.options.length < 4) q.options.push(""); });
 
@@ -194,7 +194,8 @@ async function showEditor(id) {
         field("Time limit (minutes)", { type: "number", min: 1, max: 300, value: quiz.minutes, oninput: bind(quiz, "minutes", true) }),
         field("Pass mark (%)", { type: "number", min: 0, max: 100, value: quiz.passMark, oninput: bind(quiz, "passMark", true) }),
         field("Access code", { value: quiz.code, maxLength: 20, autocomplete: "off", oninput: bind(quiz, "code") }, "Leave empty and we make one.")),
-      el("label", { className: "check" }, el("input", { type: "checkbox", checked: quiz.showAnswers, onchange: (e) => { quiz.showAnswers = e.target.checked; touch(); } }), el("span", {}, "Show students the correct answers after they submit"))),
+      el("label", { className: "check" }, el("input", { type: "checkbox", checked: quiz.showAnswers, onchange: (e) => { quiz.showAnswers = e.target.checked; touch(); } }), el("span", {}, "Show students the correct answers after they submit")),
+      el("label", { className: "check" }, el("input", { type: "checkbox", checked: quiz.askPhoto, onchange: (e) => { quiz.askPhoto = e.target.checked; touch(); } }), el("span", {}, "Ask students for a selfie before they start", el("small", { className: "hint" }, "You see it next to their result, to check who took the quiz. Photos are deleted after 30 days.")))),
     el("h2", {}, "Questions"), list,
     el("div", { className: "row" }, el("button", { type: "button", className: "btn plain", onclick: () => add(blankChoice()) }, "Add multiple choice"), el("button", { type: "button", className: "btn plain", onclick: () => add(blankWritten()) }, "Add written question")),
     el("div", { className: "savebar stack" }, error, el("div", { className: "row" }, save, el("a", { href: "#quizzes" }, "Cancel"))));
@@ -204,6 +205,16 @@ async function showEditor(id) {
 
 // --- Results
 
+function photoNote(photos) {
+  if (!photos.length) return null;
+  if (photos.length > 1) return `${photos.length} photos: opened in more than one browser`;
+  return photos[0].id ? null : "No photo: went on without a camera";
+}
+
+function photo(resultId, p, name, small) {
+  return el("img", { className: "selfie" + (small ? " tiny" : ""), src: `/api/studio/results/${resultId}/photos/${p.id}`, alt: `Selfie of ${name}`, loading: "lazy", width: small ? 56 : 240, height: small ? 42 : 180 });
+}
+
 async function showResults(quizId) {
   const { results } = await api("/studio/results");
   const quizzes = new Map(results.filter((r) => r.quizId).map((r) => [String(r.quizId), r.quiz]));
@@ -212,7 +223,8 @@ async function showResults(quizId) {
     el("div", { className: "row between" }, el("h1", {}, "Results"), results.length > 0 && el("a", { className: "btn plain", href: "/api/studio/results.csv" }, "Download all as CSV")),
     quizzes.size > 0 && field("Quiz", { tag: "select", onchange: (e) => go(e.target.value ? `#results/${e.target.value}` : "#results") }),
     shown.length ? table(["Student", "Quiz", "Score", "Submitted", ""], shown.map((r) => [
-      el("div", {}, el("strong", {}, r.student), el("div", { className: "muted small" }, r.email)), r.quiz,
+      el("div", { className: "who" }, r.photos.some((p) => p.id) && photo(r.id, r.photos.find((p) => p.id), r.student, true),
+        el("div", {}, el("strong", {}, r.student), el("div", { className: "muted small" }, r.email), photoNote(r.photos) && el("div", { className: "small error" }, photoNote(r.photos)))), r.quiz,
       el("span", { className: "num" }, `${r.score}/${r.total} (${r.percentage}%)`), formatDate(r.submittedAt, true),
       el("a", { className: "btn small" + (r.pending ? "" : " plain"), href: `#result/${r.id}` }, r.pending ? `Mark ${r.pending}` : "View")]))
       : emptyPanel("No results yet", "Results appear here as soon as a student submits."));
@@ -230,6 +242,9 @@ async function showResult(id) {
   const setScore = () => { score.textContent = `${r.score} out of ${r.total} (${r.percentage}%)` + (r.pending ? `, ${r.pending} to mark` : ""); };
   setScore();
   frame("results", el("div", { className: "stack" }, el("a", { href: "#results" }, "All results"), el("h1", {}, r.student), el("p", { className: "muted" }, r.email), score),
+    r.photos.length > 0 && el("section", { className: "panel pad stack" }, el("h2", {}, "Who took this quiz"),
+      photoNote(r.photos) && el("p", { className: "error" }, photoNote(r.photos)),
+      el("div", { className: "row" }, r.photos.map((p) => el("figure", {}, p.id ? photo(r.id, p, r.student) : el("div", { className: "selfie empty-photo" }, "No photo"), el("figcaption", { className: "muted small" }, formatDate(p.at, true)))))),
     el("ol", { className: "marked panel pad" }, r.details.map((d, i) => {
       const tag = el("span", {});
       const buttons = el("div", { className: "row" });

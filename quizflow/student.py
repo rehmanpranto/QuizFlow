@@ -1,4 +1,6 @@
 """Student API: join with a code, sit the quiz, see the result."""
+import base64
+import binascii
 import uuid
 from datetime import timedelta
 
@@ -10,12 +12,14 @@ from . import mailer
 from .core import (ApiError, apply_totals, body, check_rate, client_key, email_field, grade, iso, ok, read_link,
                    record_rate, text_field)
 from .emails import config as email_config, reports, service as emails
-from .models import Attempt, Quiz, Submission, User, db, utcnow
+from .models import PHOTO_LIFE, Attempt, Quiz, Selfie, Submission, User, db, utcnow
 
 bp = Blueprint("student", __name__, url_prefix="/api")
 
 GRACE = timedelta(seconds=20)  # allows for a slow connection at time-up
 MAX_WRITTEN = 10000
+MAX_PHOTO = 300_000  # bytes; the page sends about 30,000
+MAX_PHOTOS = 20  # for one student and quiz
 LINK_DAYS = timedelta(days=90)  # how long the link in a result email works
 
 
@@ -79,6 +83,45 @@ def _current():
     return user, quiz, Attempt.query.filter_by(user_id=user.id, quiz_id=quiz.id).first()
 
 
+def _needs_photo(user, quiz):
+    """Asked in every browser, so a second person who opens the same attempt is photographed too."""
+    return quiz.ask_photo is True and session.get("photo") != [user.id, quiz.id]
+
+
+def _require_photo(user, quiz):
+    if _needs_photo(user, quiz):
+        raise ApiError("Take your photo before you go on.", 409)
+
+
+def forget_old_photos():
+    Selfie.query.filter(Selfie.created_at < utcnow() - PHOTO_LIFE).delete()
+
+
+@bp.post("/quiz/selfie")
+def selfie():
+    user, quiz, attempt = _current()
+    if not quiz.ask_photo or _submission_for(user.id, quiz.id) or not (attempt or quiz.is_active):
+        raise ApiError("This quiz is not asking for a photo.", 409)
+    if Selfie.query.filter_by(user_id=user.id, quiz_id=quiz.id).count() >= MAX_PHOTOS:
+        raise ApiError("Too many photos were taken for this quiz. Tell your teacher.", 429)
+    given, image = body().get("image"), None
+    if given is not None:  # null means that the student has no camera; the teacher sees that
+        prefix = "data:image/jpeg;base64,"
+        try:
+            if not isinstance(given, str) or not given.startswith(prefix) or len(given) > MAX_PHOTO * 4 // 3 + 100:
+                raise ValueError
+            image = base64.b64decode(given[len(prefix):], validate=True)
+        except (ValueError, binascii.Error):
+            image = b""
+        if not image.startswith(b"\xff\xd8\xff"):
+            raise ApiError("That photo could not be read. Take it again.")
+    forget_old_photos()
+    db.session.add(Selfie(user_id=user.id, quiz_id=quiz.id, image=image))
+    db.session.commit()
+    session["photo"] = [user.id, quiz.id]
+    return ok()
+
+
 def _paper(quiz, attempt):
     return {
         "quiz": _quiz_summary(quiz),
@@ -102,7 +145,9 @@ def get_quiz():
     if submission:
         return ok(state="done", result=_result(submission, quiz))
     if not attempt:
-        return ok(state="ready", quiz=_quiz_summary(quiz), student=user.name)
+        return ok(state="ready", quiz=_quiz_summary(quiz), student=user.name, needsPhoto=_needs_photo(user, quiz))
+    if _needs_photo(user, quiz):
+        return ok(state="photo", quiz=_quiz_summary(quiz), student=user.name)
     return ok(state="running", student=user.name, **_paper(quiz, attempt))
 
 
@@ -111,6 +156,7 @@ def start():
     user, quiz, attempt = _current()
     if _submission_for(user.id, quiz.id):
         raise ApiError("You have already taken this quiz.", 409)
+    _require_photo(user, quiz)
     if not attempt:
         if not quiz.is_active:
             raise ApiError("Your teacher has closed this quiz.", 409)
@@ -141,9 +187,10 @@ def _clean_answers(quiz, raw):
 
 @bp.put("/quiz/answers")
 def save_answers():
-    _, quiz, attempt = _current()
+    user, quiz, attempt = _current()
     if not attempt or attempt.submitted_at or utcnow() > attempt.deadline + GRACE:
         raise ApiError("This quiz is no longer accepting answers.", 409)
+    _require_photo(user, quiz)
     clean = _clean_answers(quiz, body().get("answers"))
     # Conditional, so a late save can never land after submission.
     db.session.execute(update(Attempt).where(
@@ -158,6 +205,7 @@ def submit():
     if not attempt:
         raise ApiError("Start the quiz before submitting it.", 409)
     if not attempt.submitted_at:
+        _require_photo(user, quiz)
         # Past the deadline only the answers already saved are marked.
         on_time = utcnow() <= attempt.deadline + GRACE
         _finish(attempt, _clean_answers(quiz, body().get("answers")) if on_time else None)

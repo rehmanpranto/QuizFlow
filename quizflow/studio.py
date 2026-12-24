@@ -12,7 +12,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from .core import (ApiError, apply_totals, body, check_rate, client_key, int_field, iso, load_staff, new_code,
                    ok, record_rate, staff_required, text_field)
-from .models import Attempt, PaymentRequest, Question, Quiz, Submission, Teacher, db, utcnow
+from .models import (PHOTO_LIFE, Attempt, PaymentRequest, Question, Quiz, Selfie, Submission, Teacher, db,
+                     utcnow)
 
 bp = Blueprint("studio", __name__, url_prefix="/api")
 
@@ -143,7 +144,8 @@ def list_quizzes():
 
 def _full(quiz):
     data = _quiz_row(quiz, len(quiz.questions))
-    data.update(description=quiz.description or "", passMark=quiz.pass_percent, showAnswers=quiz.reveals_answers)
+    data.update(description=quiz.description or "", passMark=quiz.pass_percent, showAnswers=quiz.reveals_answers,
+                askPhoto=quiz.ask_photo is True)
     data["questions"] = [{
         "id": q.id, "text": q.question_text, "type": "written" if q.is_written else "multiple_choice",
         "options": [] if q.is_written else q.choices, "correct": None if q.is_written else q.correct_index,
@@ -166,6 +168,7 @@ def _apply(quiz, data):
     quiz.time_limit = quiz.duration_minutes * 60
     quiz.pass_mark = int_field(data, "passMark", "Pass mark", 0, 100, 50)
     quiz.show_answers = data.get("showAnswers") is not False
+    quiz.ask_photo = data.get("askPhoto") is True
     code = text_field(data, "code", "Access code", 20, required=False).upper() or new_code()
     if not code.isalnum() or not code.isascii() or len(code) < 4:
         raise ApiError("Use 4 to 20 letters and numbers for the access code.")
@@ -284,6 +287,7 @@ def delete_quiz(quiz_id):
     Submission.query.filter_by(quiz_id=quiz.id, quiz_title=None).update({"quiz_title": quiz.title})
     Submission.query.filter_by(quiz_id=quiz.id).update({"quiz_id": None})
     Attempt.query.filter_by(quiz_id=quiz.id).delete()
+    Selfie.query.filter_by(quiz_id=quiz.id).delete()
     db.session.delete(quiz)
     db.session.commit()
     return ok()
@@ -304,17 +308,29 @@ def _titles(rows):
     return {q.id: q.title for q in Quiz.query.filter(Quiz.id.in_(missing))} if missing else {}
 
 
+def _photos(quiz_ids, user_id=None):
+    """Photos by (student, quiz), oldest first, without loading the pictures themselves."""
+    query = db.session.query(Selfie.id, Selfie.user_id, Selfie.quiz_id, Selfie.created_at, Selfie.image.isnot(None)).filter(
+        Selfie.quiz_id.in_(quiz_ids), Selfie.created_at > utcnow() - PHOTO_LIFE)
+    if user_id:
+        query = query.filter(Selfie.user_id == user_id)
+    found = {}
+    for photo_id, student, quiz_id, at, taken in query.order_by(Selfie.id):
+        found.setdefault((student, quiz_id), []).append({"id": photo_id if taken else None, "at": iso(at)})
+    return found
+
+
 @bp.get("/studio/results")
 @staff_required
 def results():
     rows = _my_submissions().options(defer(Submission.detailed_results)).order_by(
         Submission.submitted_at.desc()).limit(500).all()
-    titles = _titles(rows)
+    titles, photos = _titles(rows), _photos({s.quiz_id for s in rows if s.quiz_id})
     return ok(results=[{
         "id": s.id, "student": s.user.name, "email": s.user.email, "quizId": s.quiz_id,
         "quiz": s.quiz_title or titles.get(s.quiz_id, "Deleted quiz"), "score": float(s.score),
         "total": s.total_questions, "percentage": s.percentage, "pending": s.pending_review or 0,
-        "submittedAt": iso(s.submitted_at)} for s in rows])
+        "photos": photos.get((s.user_id, s.quiz_id), []), "submittedAt": iso(s.submitted_at)} for s in rows])
 
 
 def _get_submission(submission_id):
@@ -330,7 +346,19 @@ def result_detail(submission_id):
     s = _get_submission(submission_id)
     return ok(result={"id": s.id, "student": s.user.name, "email": s.user.email, "score": s.score,
                       "total": s.total_questions, "percentage": s.percentage,
-                      "pending": s.pending_review or 0, "details": s.detailed_results or []})
+                      "pending": s.pending_review or 0, "details": s.detailed_results or [],
+                      "photos": _photos([s.quiz_id], s.user_id).get((s.user_id, s.quiz_id), [])})
+
+
+@bp.get("/studio/results/<int:submission_id>/photos/<int:photo_id>")
+@staff_required
+def result_photo(submission_id, photo_id):
+    s = _get_submission(submission_id)  # refuses a teacher who does not own the quiz
+    photo = Selfie.query.filter(Selfie.id == photo_id, Selfie.user_id == s.user_id, Selfie.quiz_id == s.quiz_id,
+                                Selfie.created_at > utcnow() - PHOTO_LIFE).first()
+    if not photo or not photo.image:
+        raise ApiError("Photo not found.", 404)
+    return Response(photo.image, mimetype="image/jpeg")
 
 
 @bp.post("/studio/results/<int:submission_id>/mark")

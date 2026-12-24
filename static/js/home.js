@@ -47,3 +47,42 @@ function drawScore() {
   again.focus({ preventScroll: true });
 }
 draw(false);
+
+// --- The film. CSS draws every scene; this only decides which one is on.
+{
+  const film = document.getElementById("film");
+  const scenes = [...film.querySelectorAll(".scene")], cues = [...film.querySelectorAll(".cues li")];
+  const pause = document.getElementById("film-pause");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let paused = false;
+
+  film.querySelectorAll(".tiles, .desks, .omr, .s-write .sheet").forEach((group) =>
+    [...group.children].forEach((node, i) => node.style.setProperty("--i", i)));
+
+  const show = (index) => {
+    [scenes, cues].forEach((list) => list.forEach((node) => node.classList.remove("on")));
+    void film.offsetWidth; // so that choosing the current scene plays it again
+    scenes[index].classList.add("on");
+    cues[index].classList.add("on");
+    cues.forEach((cue, i) => cue.firstChild.setAttribute("aria-pressed", String(i === index)));
+  };
+  const setPaused = (value) => {
+    paused = value;
+    film.classList.toggle("paused", paused);
+    if (!paused) film.classList.add("playing");
+    pause.textContent = paused ? "Play" : "Pause";
+  };
+  cues.forEach((cue, i) => {
+    cue.firstChild.addEventListener("click", () => { if (film.classList.contains("playing")) setPaused(false); show(i); });
+    cue.querySelector(".bar").addEventListener("animationend", () => show((i + 1) % scenes.length));
+  });
+  pause.addEventListener("click", () => setPaused(!paused));
+  // Someone who asked their device for less motion gets still pictures and a Play button.
+  setPaused(still.matches);
+  pause.hidden = false;
+  show(0);
+  // It waits until it is on screen, and stops when it is not.
+  film.classList.add("away");
+  new IntersectionObserver(([entry]) => film.classList.toggle("away", !entry.isIntersecting), { threshold: 0.35 })
+    .observe(film.querySelector(".stage"));
+}

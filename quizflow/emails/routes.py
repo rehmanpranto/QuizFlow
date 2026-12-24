@@ -6,6 +6,7 @@ from flask import Blueprint, current_app, request
 
 from ..core import ApiError, admin_required, iso, ok
 from ..models import EmailLog, db
+from ..student import forget_old_photos
 from . import service
 
 bp = Blueprint("emails", __name__, url_prefix="/api")
@@ -24,10 +25,12 @@ def run():
 
 @bp.get("/emails/cron")
 def cron():
-    """The daily safety net, called by Vercel with CRON_SECRET."""
+    """The daily clean-up and safety net, called by Vercel with CRON_SECRET."""
     secret, given = os.getenv("CRON_SECRET", ""), request.headers.get("Authorization", "")
     if not secret or not hmac.compare_digest(given.encode(), f"Bearer {secret}".encode()):
         raise ApiError("Not allowed.", 401)
+    forget_old_photos()
+    db.session.commit()
     more = True
     for _ in range(5):
         more = service.run()

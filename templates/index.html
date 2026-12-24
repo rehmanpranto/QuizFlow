@@ -3,7 +3,7 @@
 {% block main %}
 <section class="hero"><div class="wrap">
   <div>
-    <h1>Pencils down. Marks up.</h1>
+    <h1><span class="drop">Pencils down.</span> <span class="rise">Marks up.</span></h1>
     <p class="lead">Set a timed quiz, share one code, and every multiple-choice answer is marked the moment a student submits.</p>
     <form action="/join" method="get">
       <label class="label" for="code">Have a quiz code?</label>
@@ -17,24 +17,46 @@
   <div class="sheet timing" id="sample" role="region" aria-label="Sample quiz"></div>
 </div></section>
 
-<section class="band on-white"><div class="wrap">
-  <h2>From question to mark sheet</h2>
-  <ol class="steps">
-    <li>
-      <div class="peek" aria-hidden="true"><p><strong>Which of these is capital?</strong></p>
-        <p class="line"><span class="bubble">A</span>A river</p><p class="line"><span class="bubble full">B</span>A sewing machine</p><p class="line"><span class="bubble">C</span>Farmland</p></div>
-      <h3>1. Write the quiz</h3><p class="muted">Type a question and shade the right answer. Add written questions too, then set the time limit and pass mark.</p>
-    </li>
-    <li>
-      <div class="peek center" aria-hidden="true"><span class="state on">Open</span><span class="bigcode">MKK2Z6</span><span class="muted small">12 questions, 20 minutes</span></div>
-      <h3>2. Share the code</h3><p class="muted">Open the quiz and put the code on the board. Students need a browser, their name and an email address.</p>
-    </li>
-    <li>
-      <div class="peek" aria-hidden="true">{% for name, marks in [("Asha", "1110111101"), ("Rafi", "1101110100"), ("Nadia", "1111111011")] %}
-        <p class="mark-row"><span>{{ name }}</span><span class="tally">{% for m in marks %}<i{% if m == "1" %} class="right"{% endif %}></i>{% endfor %}</span><strong class="num">{{ marks.count("1") }}/10</strong></p>{% endfor %}</div>
-      <h3>3. Read the results</h3><p class="muted">Multiple choice is already marked. Mark the written answers yourself, then download everything as a CSV.</p>
-    </li>
-  </ol>
+<section class="band on-white" id="film"><div class="wrap">
+  <div class="row between"><h2>From question to mark sheet</h2><button class="btn plain small" id="film-pause" type="button" hidden>Pause</button></div>
+  <div class="film">
+    <div class="stage" aria-hidden="true">
+      <div class="scene s-write on">
+        <div class="sheet timing">
+          <p class="typed"><strong>Which of these is capital?</strong></p>
+          <p class="line"><span class="bubble">A</span>A river</p>
+          <p class="line"><span class="bubble shade">B</span>A sewing machine</p>
+          <p class="line"><span class="bubble">C</span>Farmland</p>
+          <p class="line"><span class="bubble">D</span>A shop worker</p>
+          <svg class="pencil" viewBox="0 0 120 24" width="120" height="24"><path fill="#25282e" d="M0 12 9 8.6v6.8z"/><path fill="#f6dfc4" d="M9 8.6 26 2v20L9 15.4z"/><path fill="#b4245f" d="M26 2h76v20H26z"/><path fill="#8f1a4a" d="M26 9h76v6H26z"/><path fill="#d9dce2" d="M102 2h7v20h-7z"/><path fill="#e3a5bc" d="M109 2h7a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4h-7z"/></svg>
+        </div>
+      </div>
+      <div class="scene s-share">
+        <p class="tiles">{% for letter in "MKK2Z6" %}<b>{{ letter }}</b>{% endfor %}</p>
+        <p class="desks">{% for name in ["A", "R", "N", "S", "T", "F", "M", "আ", "J", "I", "P", "র"] %}<i>{{ name }}</i>{% endfor %}</p>
+        <p><strong class="count-in num"></strong> students have joined</p>
+      </div>
+      <div class="scene s-selfie">
+        <div class="finder">
+          <svg viewBox="0 0 200 150"><path fill="#e3a5bc" d="M0 0h200v150H0z"/><path fill="#25282e" d="M67 66c0-26 13-40 33-40s33 14 33 40v36H67z"/><path fill="#b4245f" d="M44 150c2-28 22-38 56-38s54 10 56 38z"/><path fill="#d9a27e" d="M89 92h22v24a11 11 0 0 1-22 0z"/><ellipse cx="100" cy="72" rx="24" ry="29" fill="#e8b795"/><path fill="#25282e" d="M75 66c2-22 14-31 27-31 14 0 22 11 23 31-12-3-20-10-24-18-5 9-14 16-26 18z"/><g class="blink" fill="#25282e"><circle cx="91" cy="73" r="2.6"/><circle cx="109" cy="73" r="2.6"/></g><path class="smile" fill="none" stroke="#25282e" stroke-width="2.4" stroke-linecap="round" d="M91 86q9 7 18 0"/></svg>
+          <i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="flash"></i>
+        </div>
+        <p class="stamp"><span class="bubble full">✓</span><strong>Asha is ready to start</strong></p>
+      </div>
+      <div class="scene s-mark">
+        <div class="sheet timing">
+          <div class="omr">{% for row in ["1B", "2D", "3A", "4C", "5B", "6A", "7D", "8B"] %}<p{% if row[0] == "4" %} class="miss"{% endif %}><span class="num">{{ row[0] }}</span>{% for l in "ABCD" %}<i{% if l == row[1] %} class="full"{% endif %}></i>{% endfor %}<em>{{ "✗" if row[0] == "4" else "✓" }}</em></p>{% endfor %}<span class="scan"></span></div>
+          <div class="total"><b class="count-mark num"></b><span>Result emailed</span></div>
+        </div>
+      </div>
+    </div>
+    <ol class="cues">
+      <li class="on"><button type="button"><strong>1. Write the quiz</strong><span>Type a question and shade the right answer. Add written questions too, then set the time limit and pass mark.</span><i class="bar"></i></button></li>
+      <li><button type="button"><strong>2. Share the code</strong><span>Put the code on the board. Students need a browser, their name and an email address.</span><i class="bar"></i></button></li>
+      <li><button type="button"><strong>3. See who is sitting it</strong><span>Ask for a selfie before the clock starts. You see it next to the student's result.</span><i class="bar"></i></button></li>
+      <li><button type="button"><strong>4. Read the results</strong><span>Multiple choice is marked at once and emailed to the student and to you. Mark written answers yourself.</span><i class="bar"></i></button></li>
+    </ol>
+  </div>
 </div></section>
 
 <section class="band on-ink"><div class="wrap">
@@ -42,7 +64,7 @@
   <dl class="cases">
     <div><dt>The connection drops</dt><dd>Answers save as students work. They can reload the page, or rejoin with the same code and email, and carry on.</dd></div>
     <div><dt>Time runs out</dt><dd>The quiz submits itself. The clock runs on the server, so reloading does not add time.</dd></div>
-    <div><dt>Someone tries twice</dt><dd>Each email address gets one attempt at each quiz.</dd></div>
+    <div><dt>Someone tries twice, or for a friend</dt><dd>Each email address gets one attempt. Ask for a selfie, and every browser that opens the quiz needs its own.</dd></div>
     <div><dt>প্রশ্ন বাংলায় হলে</dt><dd>Questions, options and written answers all accept Bangla. প্রশ্ন ও উত্তর বাংলায় লেখা যায়।</dd></div>
   </dl>
 </div></section>

@@ -8,6 +8,7 @@ async function load() {
     const data = await api("/quiz");
     if (data.state === "done") { showResult(data.result); sendWaitingEmails(); }
     else if (data.state === "running") begin(data);
+    else if (data.state === "photo") showCamera(data, load);
     else showReady(data);
   } catch (error) {
     if (error.status === 401) { location.replace("/join"); return; }
@@ -31,7 +32,7 @@ function showProblem(message) {
     el("div", { className: "row" }, el("button", { className: "btn", onclick: load }, "Try again"), el("a", { href: "/join" }, "Enter a different code"))));
 }
 
-function showReady({ quiz, student }) {
+function showReady({ quiz, student, needsPhoto }) {
   const error = el("p", { className: "error", role: "alert" });
   root.replaceChildren(el("div", { className: "wrap narrow band" }, el("div", { className: "sheet timing stack" },
     el("h1", {}, quiz.title),
@@ -39,7 +40,74 @@ function showReady({ quiz, student }) {
     el("p", {}, el("strong", {}, `${plural(quiz.questionCount, "question")}, ${plural(quiz.minutes, "minute")}.`), ` You need ${quiz.passMark}% to pass.`),
     el("p", { className: "muted" }, `You are taking this as ${student}. Once you start, the clock keeps running even if you close the page. You can submit once.`),
     error,
+    needsPhoto ? el("p", {}, "Your teacher asks for a selfie first. The clock has not started yet.") : null,
+    needsPhoto ? el("button", { className: "btn full", onclick: () => showCamera({ quiz }, load) }, "Take my selfie") :
     el("button", { className: "btn full", onclick: (e) => busy(e.target, async () => begin(await api("/quiz/start", { method: "POST" })), error) }, "Start the quiz"))));
+}
+
+/** Takes one photo, shows it, and sends it only when the student agrees. */
+function showCamera({ quiz }, done) {
+  let stream, image;
+  const stop = () => stream?.getTracks().forEach((track) => track.stop());
+  const video = el("video", { muted: true, autoplay: true, playsInline: true, "aria-label": "Your camera" });
+  const still = el("img", { alt: "The selfie you took", hidden: true });
+  const flash = el("i", { className: "flash" });
+  const hint = el("p", { role: "status" }, "Allow the camera when your browser asks.");
+  const error = el("p", { className: "error", role: "alert" });
+  const take = el("button", { className: "btn", disabled: true, onclick: () => {
+    const canvas = el("canvas", { width: 480, height: 360 });
+    const scale = Math.max(480 / video.videoWidth, 360 / video.videoHeight);
+    const w = video.videoWidth * scale, h = video.videoHeight * scale;
+    const pen = canvas.getContext("2d");
+    pen.drawImage(video, (480 - w) / 2, (360 - h) / 2, w, h);
+    const pixels = pen.getImageData(0, 0, 480, 360).data;
+    let light = 0;
+    for (let i = 0; i < pixels.length; i += 400) light += pixels[i] + pixels[i + 1] + pixels[i + 2];
+    if (light / (pixels.length / 400) / 3 < 28) { error.textContent = "It is too dark to see you. Uncover the camera or find some light."; return; }
+    error.textContent = "";
+    image = canvas.toDataURL("image/jpeg", 0.8);
+    still.src = image;
+    flash.classList.remove("on"); void flash.offsetWidth; flash.classList.add("on");
+    review(true);
+  } }, "Take selfie");
+  const send = async (button, value) => busy(button, async () => {
+    await api("/quiz/selfie", { method: "POST", data: { image: value } });
+    stop();
+    await done();
+  }, error);
+  const use = el("button", { className: "btn", hidden: true, onclick: () => send(use, image) }, "Use this selfie");
+  const again = el("button", { className: "btn plain", hidden: true, onclick: () => review(false) }, "Take another");
+  const without = el("button", { className: "link", hidden: true, onclick: async () => {
+    if (await confirmDialog("Go on without a selfie?", "Your teacher will see that no photo was taken.", "Go on")) send(without, null);
+  } }, "I can't use a camera");
+  const review = (on) => {
+    still.hidden = use.hidden = again.hidden = !on;
+    video.hidden = take.hidden = on;
+    hint.textContent = on ? "Can your teacher recognise you?" : "Look at the camera, with your whole face inside the oval.";
+    (on ? use : take).focus({ preventScroll: true });
+  };
+  root.replaceChildren(el("div", { className: "wrap narrow band" }, el("div", { className: "sheet stack" },
+    el("h1", {}, "Take a selfie"), el("p", { className: "muted" }, quiz.title),
+    el("div", { className: "camera" }, video, still, el("i", { className: "oval" }), flash), hint, error,
+    el("div", { className: "row" }, take, use, again), without,
+    el("p", { className: "muted small" }, "Only your teacher and the QuizFlow admin can see this photo. It is used to check who took the quiz, and deleted after 30 days."))));
+  (async () => {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error();
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } });
+      if (!video.isConnected) { stop(); return; }
+      video.srcObject = stream;
+      await video.play();
+      take.disabled = false;
+      review(false);
+    } catch (problem) {
+      stop();
+      hint.textContent = "";
+      error.textContent = problem.name === "NotAllowedError" ? "The camera is blocked. Allow it in your browser's site settings, then reload this page."
+        : "We could not open a camera. Close other apps that use it, then reload this page.";
+    }
+    without.hidden = false;
+  })();
 }
 
 function begin(data) {
