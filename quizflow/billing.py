@@ -13,8 +13,9 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.security import generate_password_hash
 
 from . import mailer, wallet_sms
-from .core import (ApiError, admin_required, body, check_rate, client_key, email_field, iso, ok, record_rate,
+from .core import (ApiError, admin_required, body, check_rate, client_key, email_field, iso, ok, read_link, record_rate,
                    text_field)
+from .emails import config as email_config, service as emails
 from .models import PaymentRequest, Setting, Teacher, WalletReceipt, db, utcnow
 from .studio import HASH
 
@@ -61,6 +62,7 @@ def submit_payment():
     if not plan:
         raise ApiError("Choose a plan.")
     email = email_field(data)
+    name = text_field(data, "name", "Your name", 100, required=False) or None
     method = str(data.get("method") or "")
     if method not in {w["id"] for w in wallets()}:
         raise ApiError("Choose how you paid.")
@@ -73,7 +75,7 @@ def submit_payment():
         raise ApiError("Enter the transaction ID from your confirmation SMS. It has only letters and numbers.")
 
     token = secrets.token_urlsafe(24)
-    values = {"email": email, "plan": data["plan"], "amount": plan["price"], "method": method,
+    values = {"email": email, "name": name, "plan": data["plan"], "amount": plan["price"], "method": method,
               "sender": match.group(1), "token_hash": _hash(token), "status": "pending", "reason": None,
               "reviewed_at": None, "created_at": utcnow()}
     # A transaction that was turned down can be sent again, for example after a mix-up.
@@ -105,6 +107,9 @@ def payment_status():
     """What the applicant's status page shows. POST keeps the token out of server logs."""
     token = text_field(body(), "token", "The link", 100)
     payment = PaymentRequest.query.filter_by(token_hash=_hash(token)).first()
+    if not payment:  # the link in the confirmation email is signed instead
+        payment_id = read_link("payment", token)
+        payment = db.session.get(PaymentRequest, payment_id) if isinstance(payment_id, int) else None
     if not payment:
         raise ApiError("This payment link is not valid.", 404)
     data = {"status": payment.status, "email": payment.email, "plan": payment.plan, "amount": payment.amount,
@@ -153,11 +158,15 @@ def _activate(payment_id, reason=None):
     else:
         password = _first_password(payment)
         teacher = Teacher(email=payment.email, password_hash=generate_password_hash(password, method=HASH),
-                          expires_at=now + timedelta(days=PLAN_DAYS))
+                          name=payment.name, expires_at=now + timedelta(days=PLAN_DAYS))
         db.session.add(teacher)
     payment.created_account = password is not None
     teacher.plan, teacher.quiz_limit, teacher.quizzes_used = payment.plan, PLANS[payment.plan]["quizzes"], 0
+    emails.enqueue("accounts", payment.id, teacher.email)
     db.session.commit()
+    if email_config.enabled("accounts"):
+        emailed = emails.send_now("accounts", payment_id)
+        return {"email": teacher.email, "password": password, "emailed": emailed}
     until = teacher.expires_at.strftime("%d %B %Y")
     text = f"Your payment is confirmed. Your {payment.plan} plan runs until {until}.\n\n"
     text += f"Sign in: {request.url_root}admin\nEmail: {teacher.email}\n"

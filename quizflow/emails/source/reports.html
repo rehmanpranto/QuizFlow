@@ -1,0 +1,33 @@
+[% extends "layout.html" %]
+[% set marks = 6 %]
+[% block preview %]{{{STUDENT_NAME}}} scored {{{PERCENTAGE}}}% in {{{QUIZ_TITLE}}}.[% endblock %]
+[% block body %]
+<p style="margin:0 0 6px;">Hello {{{TEACHER_NAME}}},</p>
+<h1 style="margin:0 0 20px;font-size:22px;line-height:29px;font-weight:700;letter-spacing:-.2px;">{{{STUDENT_NAME}}} finished {{{QUIZ_TITLE}}}</h1>
+[% call sheet() %]
+<div class="score" style="font-size:44px;line-height:48px;font-weight:800;letter-spacing:-1px;color:#25282e;">{{{PERCENTAGE}}}%</div>
+<div style="font-size:16px;line-height:24px;font-weight:600;padding-top:4px;">{{{OBTAINED_MARKS}}} of {{{TOTAL_MARKS}}} marks</div>
+<div aria-hidden="true" style="font-size:18px;line-height:26px;letter-spacing:3px;color:#b4245f;">{{{SCORE_BUBBLES}}}</div>
+<div style="font-size:14px;line-height:21px;">{{{RESULT_STATUS}}}</div>
+[% endcall %]
+[[ heading("Student") ]]
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+[[ row("Name", "{{{STUDENT_NAME}}}") ]][[ row("Email", "{{{STUDENT_EMAIL}}}") ]][[ row("Reference", "{{{REFERENCE}}}") ]]
+</table>
+[[ heading("Submission") ]]
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+[[ row("Quiz", "{{{QUIZ_TITLE}}}") ]][[ row("Access code", "{{{QUIZ_CODE}}}") ]][[ row("Submitted", "{{{SUBMISSION_DATE}}}") ]][[ row("Time taken", "{{{TIME_TAKEN}}}") ]]
+</table>
+[[ heading("Performance breakdown") ]]
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #d9dce2;border-radius:6px;border-collapse:separate;"><tr>
+[[ count("{{{CORRECT_ANSWERS}}}", "Correct", "#17704a") ]][[ count("{{{INCORRECT_ANSWERS}}}", "Incorrect", "#9c3a0e") ]][[ count("{{{UNANSWERED_QUESTIONS}}}", "Not answered", "#25282e") ]][[ count("{{{AWAITING_MARKING}}}", "To be marked", "#b4245f") ]]
+</tr></table>
+<p style="margin:14px 0 2px;font-size:14px;line-height:21px;color:#5b606b;">Question by question (✓ correct, ✗ incorrect, – not answered, ? to be marked)</p>
+<p style="margin:0 0 14px;font-size:15px;line-height:26px;font-weight:600;">{{{QUESTION_BREAKDOWN}}}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+[[ row("Average for this quiz so far", "{{{CLASS_AVERAGE}}}%") ]][[ row("Submissions so far", "{{{CLASS_SUBMISSIONS}}}") ]]
+</table>
+[[ button("{{{REPORT_URL}}}", "Open the full report") ]]
+<p style="margin:14px 0 0;font-size:14px;line-height:21px;color:#5b606b;">You will need to sign in. Only you and the QuizFlow admin can open this report.</p>
+[% endblock %]
+[% block reason %]You got this email because you own this quiz on QuizFlow. It contains a student's personal details, so please do not forward it.[% endblock %]

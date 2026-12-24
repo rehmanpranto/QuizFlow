@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>[[ name ]]</title>
+<!--[if mso]><style>* { font-family: Arial, sans-serif !important; }</style><![endif]-->
+<style>
+@font-face { font-family: "Montserrat"; font-style: normal; font-weight: 400 800; src: url("[[ site ]]/static/fonts/montserrat-latin.woff2") format("woff2"); }
+@media (max-width: 480px) {
+  .outer { padding: 12px 8px !important; }
+  .pad { padding-left: 20px !important; padding-right: 20px !important; }
+  .score { font-size: 46px !important; }
+  .button { display: block !important; text-align: center !important; }
+}
+</style>
+</head>
+[% macro row(label, value) %]<tr>
+<td style="padding:11px 12px 11px 0;border-top:1px solid #d9dce2;font-size:14px;line-height:20px;color:#5b606b;vertical-align:top;width:40%;">[[ label ]]</td>
+<td style="padding:11px 0;border-top:1px solid #d9dce2;font-size:14px;line-height:20px;color:#25282e;font-weight:600;vertical-align:top;word-break:break-word;">[[ value ]]</td>
+</tr>
+[% endmacro %]
+[% macro count(value, label, color) %]<td width="25%" style="padding:14px 4px;text-align:center;vertical-align:top;">
+<div style="font-size:24px;line-height:28px;font-weight:700;color:[[ color ]];">[[ value ]]</div>
+<div style="font-size:12px;line-height:16px;color:#5b606b;padding-top:2px;">[[ label ]]</div></td>
+[% endmacro %]
+[% macro heading(text) %]<h2 style="margin:28px 0 10px;font-size:16px;line-height:22px;font-weight:700;color:#25282e;">[[ text ]]</h2>[% endmacro %]
+[% macro sheet() %]<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#fbeef3" style="background-color:#fbeef3;border:1px solid #e3a5bc;border-radius:6px;border-collapse:separate;"><tr>
+<td width="38" style="width:38px;padding:20px 0 14px 14px;vertical-align:top;">[% for _ in range(marks) %]<div style="width:14px;height:5px;line-height:5px;font-size:0;background-color:#25282e;margin-bottom:12px;">&nbsp;</div>[% endfor %]</td>
+<td style="padding:18px 18px 18px 6px;vertical-align:top;">[[ caller() ]]</td>
+</tr></table>[% endmacro %]
+[% macro button(url, text) %]<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:26px;"><tr><td>
+<a class="button" href="[[ url ]]" style="display:inline-block;background-color:#25282e;border:1px solid #25282e;border-radius:6px;color:#ffffff;font-size:16px;line-height:22px;font-weight:600;text-decoration:none;padding:12px 22px;">[[ text ]]</a>
+</td></tr></table>[% endmacro %]
+<body style="margin:0;padding:0;background-color:#f3f4f6;">
+<div style="display:none;max-height:0;overflow:hidden;">[% block preview %][% endblock %]</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f3f4f6" style="background-color:#f3f4f6;"><tr><td class="outer" align="center" style="padding:28px 16px;font-family:Montserrat,'Anek Bangla','Noto Sans Bengali','Segoe UI',Helvetica,Arial,sans-serif;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #d9dce2;border-radius:6px;border-collapse:separate;">
+<tr><td class="pad" style="padding:20px 32px;border-bottom:1px solid #d9dce2;">
+<a href="[[ site ]]" style="text-decoration:none;color:#25282e;font-size:20px;font-weight:700;"><img src="[[ site ]]/static/email/quizflow-logo.png" width="144" height="28" alt="QuizFlow" style="display:block;border:0;height:28px;width:144px;"></a>
+</td></tr>
+<tr><td class="pad" style="padding:28px 32px 32px;color:#25282e;font-size:16px;line-height:25px;">
+[% block body %][% endblock %]
+</td></tr>
+</table>
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;"><tr><td class="pad" style="padding:20px 32px;font-size:13px;line-height:20px;color:#5b606b;">
+[% block reason %][% endblock %]<br>
+<a href="[[ site ]]" style="color:#b4245f;">QuizFlow</a>: timed quizzes for classrooms.
+</td></tr></table>
+</td></tr></table>
+</body>
+</html>

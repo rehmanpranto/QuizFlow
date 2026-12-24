@@ -1,0 +1,24 @@
+[% extends "layout.html" %]
+[% set marks = 6 %]
+[% block preview %]We received {{{PAYMENT_AMOUNT}}} for the {{{SUBSCRIPTION_NAME}}}.[% endblock %]
+[% block body %]
+<p style="margin:0 0 6px;">Hello {{{TEACHER_NAME}}},</p>
+<h1 style="margin:0 0 20px;font-size:22px;line-height:29px;font-weight:700;letter-spacing:-.2px;">Your payment is confirmed</h1>
+[% call sheet() %]
+<div style="font-size:14px;line-height:20px;font-weight:700;color:#17704a;">✓ {{{PAYMENT_STATUS}}}</div>
+<div class="score" style="font-size:44px;line-height:52px;font-weight:800;letter-spacing:-1px;color:#25282e;">{{{PAYMENT_AMOUNT}}}</div>
+<div style="font-size:16px;line-height:24px;font-weight:600;">{{{SUBSCRIPTION_NAME}}}, valid until {{{SUBSCRIPTION_EXPIRY}}}</div>
+[% endcall %]
+<p style="margin:20px 0 0;">{{{NEXT_STEP}}}</p>
+[[ button("{{{DASHBOARD_URL}}}", "Open my account") ]]
+[[ heading("Transaction") ]]
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+[[ row("Transaction ID", "{{{TRANSACTION_ID}}}") ]][[ row("Paid with", "{{{PAYMENT_METHOD}}}") ]][[ row("Amount", "{{{PAYMENT_AMOUNT}}}") ]][[ row("Confirmed on", "{{{PAYMENT_DATE}}}") ]][[ row("Status", "{{{PAYMENT_STATUS}}}") ]]
+</table>
+[[ heading("Your plan") ]]
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+[[ row("Plan", "{{{SUBSCRIPTION_NAME}}}") ]][[ row("Quizzes included", "{{{QUIZ_LIMIT}}}") ]][[ row("Valid until", "{{{SUBSCRIPTION_EXPIRY}}}") ]][[ row("Sign in with", "{{{ACCOUNT_EMAIL}}}") ]]
+</table>
+<p style="margin:20px 0 0;font-size:14px;line-height:21px;color:#5b606b;">Keep this email as your receipt, and keep its button private. QuizFlow never asks for your wallet PIN.</p>
+[% endblock %]
+[% block reason %]You got this email because this address was used to pay for a QuizFlow plan. If that was not you, reply to tell us.[% endblock %]

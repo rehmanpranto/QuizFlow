@@ -34,6 +34,7 @@ class Teacher(db.Model):
     must_change_password = db.Column(db.Boolean, nullable=False, default=True)
     # Bumped on every password change, which signs out other sessions.
     session_version = db.Column(db.Integer, nullable=False, default=1)
+    name = db.Column(db.String(100))  # optional, used to greet them in emails
     plan = db.Column(db.String(50), nullable=False)
     quiz_limit = db.Column(db.Integer, nullable=False)
     quizzes_used = db.Column(db.Integer, nullable=False, default=0)
@@ -159,6 +160,7 @@ class PaymentRequest(db.Model):
     amount = db.Column(db.Integer, nullable=False)
     method = db.Column(db.String(10))
     sender = db.Column(db.String(20))
+    name = db.Column(db.String(100))  # becomes the teacher's name if this payment opens their account
     # SHA-256 of the secret in the applicant's status link.
     token_hash = db.Column(db.String(64), index=True)
     created_account = db.Column(db.Boolean)
@@ -177,6 +179,33 @@ class WalletReceipt(db.Model):
     amount = db.Column(db.Integer, nullable=False)  # whole taka, rounded down
     payer = db.Column(db.String(20), nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow)
+
+
+class EmailLog(db.Model):
+    """One email to one person: the sending queue and the delivery record in one.
+
+    It holds no marks or payment details. Those are read again from the
+    submission or payment when the email is sent.
+    """
+    __tablename__ = "email_logs"
+    __table_args__ = (db.UniqueConstraint("email_type", "reference_id"),)  # never two for the same event
+    id = db.Column(db.Integer, primary_key=True)
+    email_type = db.Column(db.String(20), nullable=False)  # results, reports or accounts
+    reference_id = db.Column(db.Integer, nullable=False)  # submissions.id, or payment_requests.id for accounts
+    recipient = db.Column(db.String(120), nullable=False)
+    sender = db.Column(db.String(120), nullable=False)
+    template_id = db.Column(db.String(100))
+    resend_email_id = db.Column(db.String(64), index=True)
+    # pending > accepted (Resend took it) > sent > delivered; or bounced, or failed
+    status = db.Column(db.String(20), nullable=False, default="pending")
+    error_message = db.Column(db.String(300))
+    attempts = db.Column(db.Integer, nullable=False, default=0)
+    next_attempt_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+    queued_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    maybe_sent_at = db.Column(db.DateTime)  # set while a try has no known outcome
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    sent_at = db.Column(db.DateTime)
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
 
 class Setting(db.Model):

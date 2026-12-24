@@ -31,7 +31,7 @@ form.addEventListener("submit", (event) => {
   }
   busy(form.querySelector("button.full"), async () => {
     const { token } = await api("/payments", { method: "POST", data: {
-      plan: form.elements.plan.value, method: form.elements.method.value, email: form.email.value,
+      plan: form.elements.plan.value, method: form.elements.method.value, email: form.email.value, name: form.elements.fullname.value,
       sender: form.sender.value, trxId: form.trxId.value } });
     location.href = "/pay/status#" + token;
   }, errorBox);

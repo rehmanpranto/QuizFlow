@@ -1,10 +1,12 @@
-"""Shared helpers: request parsing, sessions, rate limits and grading."""
+"""Shared helpers: request parsing, sessions, signed links, rate limits and grading."""
+import hashlib
 import re
 import secrets
 from datetime import timedelta
 from functools import wraps
 
-from flask import g, jsonify, request, session
+from flask import current_app, g, jsonify, request, session
+from itsdangerous import BadSignature, URLSafeSerializer
 
 from .models import RateEvent, Teacher, db, utcnow
 
@@ -59,6 +61,25 @@ def iso(value):
 
 def new_code():
     return "".join(secrets.choice(CODE_ALPHABET) for _ in range(6))
+
+
+# --- Signed links, for emails to people who have no login
+
+def _signer(kind):
+    return URLSafeSerializer(current_app.secret_key, salt=f"quizflow-{kind}-link",
+                             signer_kwargs={"digest_method": hashlib.sha256})
+
+
+def sign_link(kind, record_id):
+    return _signer(kind).dumps(record_id)
+
+
+def read_link(kind, token):
+    """Returns the record's id, or None if we did not make this link."""
+    try:
+        return _signer(kind).loads(token)
+    except BadSignature:
+        return None
 
 
 # --- Rate limiting: kept in the database because serverless instances share no memory

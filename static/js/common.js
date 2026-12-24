@@ -33,6 +33,17 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+/** Sends emails that are waiting, once the page has done its own work. Failures are retried later by the server. */
+async function sendWaitingEmails() {
+  try {
+    for (let tries = 0; tries < 6; tries++) {
+      const { more } = await api("/emails/run", { method: "POST", keepalive: true });
+      if (!more) return;
+      await new Promise((r) => setTimeout(r, 4000 + Math.random() * 3000));
+    }
+  } catch { /* nothing the person on this page can do about it */ }
+}
+
 let toastTimer;
 function toast(message) {
   const box = document.getElementById("toast");

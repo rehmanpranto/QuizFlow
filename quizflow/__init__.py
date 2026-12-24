@@ -25,7 +25,10 @@ CSP = ("default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-
        "form-action 'self'; frame-ancestors 'none'")
 
 # Pages hold nothing personal, so Vercel's CDN can keep them until the next deploy.
-CACHED_PAGES = {"home", "join_page", "quiz_page", "admin_page", "pricing_page", "pay_page", "pay_status_page"}
+CACHED_PAGES = {"home", "join_page", "quiz_page", "admin_page", "pricing_page", "pay_page", "pay_status_page",
+                "result_page"}
+# Called by other services, which prove who they are with a key or a signature instead.
+OWN_KEY = {"/api/sms", "/api/webhooks/resend"}
 
 # Addresses the first version of the site used.
 OLD_URLS = {
@@ -95,7 +98,8 @@ def create_app(overrides=None):
     app.session_interface = Sessions()
 
     from . import billing, student, studio
-    for module in (student, studio, billing):
+    from .emails import routes as emails
+    for module in (student, studio, billing, emails):
         app.register_blueprint(module.bp)
     _register_guards(app)
     _register_pages(app, billing, on_vercel)
@@ -112,8 +116,7 @@ def _register_guards(app):
             app.logger.error("Missing settings: %s", ", ".join(missing))
             raise ApiError("QuizFlow is not set up yet. Ask the site owner to finish the setup.", 503)
         # Other sites cannot send this header without permission, which blocks CSRF.
-        # The phone's SMS webhook uses a secret key instead of a login, so it is not at risk.
-        if (request.method not in ("GET", "HEAD", "OPTIONS") and request.path != "/api/sms"
+        if (request.method not in ("GET", "HEAD", "OPTIONS") and request.path not in OWN_KEY
                 and request.headers.get("X-QuizFlow") != "1"):
             raise ApiError("This request did not come from QuizFlow.", 403)
         if not app.secret_key:
@@ -135,6 +138,8 @@ def _register_guards(app):
               and (request.args.get("v") or request.path.startswith("/static/fonts/"))):
             # The address carries a content hash (fonts never change), so a copy is never out of date.
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            if request.path.startswith("/static/fonts/"):  # so email apps can load the QuizFlow font
+                response.headers["Access-Control-Allow-Origin"] = "*"
         elif request.endpoint in CACHED_PAGES and response.status_code == 200:
             response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
             response.headers["Vercel-CDN-Cache-Control"] = "max-age=86400"
@@ -190,6 +195,10 @@ def _register_pages(app, billing, on_vercel):
 
     @app.get("/quiz")
     def quiz_page():
+        return render_template("quiz.html")
+
+    @app.get("/result")
+    def result_page():
         return render_template("quiz.html")
 
     @app.get("/admin")

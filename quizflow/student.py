@@ -7,14 +7,16 @@ from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 
 from . import mailer
-from .core import (ApiError, apply_totals, body, check_rate, client_key, email_field, grade, iso, ok,
+from .core import (ApiError, apply_totals, body, check_rate, client_key, email_field, grade, iso, ok, read_link,
                    record_rate, text_field)
+from .emails import config as email_config, reports, service as emails
 from .models import Attempt, Quiz, Submission, User, db, utcnow
 
 bp = Blueprint("student", __name__, url_prefix="/api")
 
 GRACE = timedelta(seconds=20)  # allows for a slow connection at time-up
 MAX_WRITTEN = 10000
+LINK_DAYS = timedelta(days=90)  # how long the link in a result email works
 
 
 def _find_user(email):
@@ -186,11 +188,19 @@ def _finish(attempt, answers=None):
         quiz_duration_seconds=int((attempt.submitted_at - attempt.started_at).total_seconds()))
     apply_totals(submission, grade(quiz, attempt.answers or {}))
     db.session.add(submission)
+    db.session.flush()
+    # Saved together with the result and sent afterwards, so email cannot hold up or undo a submission.
+    emails.enqueue("results", submission.id, submission.user.email)
+    owner = reports.recipient(quiz)
+    if owner:
+        emails.enqueue("reports", submission.id, owner[0])
     db.session.commit()
-    _send_result_email(submission, quiz)
+    if not email_config.enabled("results"):
+        _send_result_email(submission, quiz)
 
 
 def _send_result_email(submission, quiz):
+    """Plain email over SMTP, for a site that does not use Resend."""
     if not mailer.student_emails_enabled():
         return
     lines = [f"Hi {submission.user.name},", "", f'Your answers for "{quiz.title}" are in.',
@@ -201,7 +211,20 @@ def _send_result_email(submission, quiz):
     mailer.send(submission.user.email, f"Your result: {quiz.title}", "\n".join(lines))
 
 
-def _result(submission, quiz):
+@bp.post("/result")
+def result_from_link():
+    """Opens a result from the link in its email. POST keeps the token out of server logs."""
+    submission_id = read_link("result", text_field(body(), "token", "The link", 200))
+    submission = db.session.get(Submission, submission_id) if isinstance(submission_id, int) else None
+    if not submission:
+        raise ApiError("This result link is not valid. Open the full link from your email.", 404)
+    quiz = db.session.get(Quiz, submission.quiz_id) if submission.quiz_id else None
+    if not quiz or utcnow() - submission.submitted_at > LINK_DAYS:
+        raise ApiError("This result is no longer available here. Ask your teacher for a copy.", 410)
+    return ok(result=_result(submission, quiz, submission.user.name))
+
+
+def _result(submission, quiz, name=None):
     details = []
     for d in submission.detailed_results or []:
         row = {"question": d.get("question_text"), "type": d.get("type", "multiple_choice"),
@@ -211,7 +234,7 @@ def _result(submission, quiz):
             row["answer"] = d.get("correct_answer_text")
         details.append(row)
     return {
-        "student": session.get("student_name") or submission.user.name,
+        "student": name or session.get("student_name") or submission.user.name,
         "quizTitle": submission.quiz_title or quiz.title, "score": submission.score,
         "total": submission.total_questions, "percentage": submission.percentage,
         "pending": submission.pending_review or 0, "passMark": quiz.pass_percent,

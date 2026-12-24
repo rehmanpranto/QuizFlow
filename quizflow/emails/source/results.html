@@ -1,0 +1,25 @@
+[% extends "layout.html" %]
+[% set marks = 8 %]
+[% block preview %]You scored {{{OBTAINED_MARKS}}} out of {{{TOTAL_MARKS}}} in {{{QUIZ_TITLE}}}.[% endblock %]
+[% block body %]
+<p style="margin:0 0 6px;">Hi {{{STUDENT_NAME}}},</p>
+<h1 style="margin:0 0 20px;font-size:22px;line-height:29px;font-weight:700;letter-spacing:-.2px;">Your result for {{{QUIZ_TITLE}}}</h1>
+[% call sheet() %]
+<div class="score" style="font-size:56px;line-height:60px;font-weight:800;letter-spacing:-1px;color:#25282e;">{{{OBTAINED_MARKS}}}/{{{TOTAL_MARKS}}}</div>
+<div style="font-size:20px;line-height:28px;font-weight:700;padding-top:4px;">{{{PERCENTAGE}}}%</div>
+<div aria-hidden="true" style="font-size:20px;line-height:28px;letter-spacing:3px;color:#b4245f;">{{{SCORE_BUBBLES}}}</div>
+<div style="font-size:14px;line-height:21px;padding-top:4px;">{{{RESULT_STATUS}}}</div>
+[% endcall %]
+<p style="margin:20px 0 0;">{{{MESSAGE}}}</p>
+[[ heading("Your answers") ]]
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #d9dce2;border-radius:6px;border-collapse:separate;"><tr>
+[[ count("{{{CORRECT_ANSWERS}}}", "Correct", "#17704a") ]][[ count("{{{INCORRECT_ANSWERS}}}", "Incorrect", "#9c3a0e") ]][[ count("{{{UNANSWERED_QUESTIONS}}}", "Not answered", "#25282e") ]][[ count("{{{AWAITING_MARKING}}}", "To be marked", "#b4245f") ]]
+</tr></table>
+[[ heading("Quiz details") ]]
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+[[ row("Quiz", "{{{QUIZ_TITLE}}}") ]][[ row("Total marks", "{{{TOTAL_MARKS}}}") ]][[ row("Time taken", "{{{TIME_TAKEN}}}") ]][[ row("Submitted", "{{{SUBMISSION_DATE}}}") ]][[ row("Reference", "{{{REFERENCE}}}") ]]
+</table>
+[[ button("{{{RESULTS_URL}}}", "See every question") ]]
+<p style="margin:14px 0 0;font-size:14px;line-height:21px;color:#5b606b;">The button works for 90 days. Keep this email to yourself: anyone with the link can see your result.</p>
+[% endblock %]
+[% block reason %]You got this email because this address was used to take a quiz on QuizFlow.[% endblock %]

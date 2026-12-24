@@ -15,6 +15,7 @@ async function boot() {
     el("button", { className: "link", onclick: async () => { if (await okToLeave()) { unsaved = false; await api("/staff/logout", { method: "POST" }).catch(() => {}); location.href = "/admin"; } } }, "Sign out"));
   if (me.mustChangePassword) showPassword(true);
   else route();
+  sendWaitingEmails();
 }
 
 function showLogin() {
@@ -43,11 +44,11 @@ function field(label, props, hint) {
 
 // --- Navigation
 
-const VIEWS = { quizzes: showQuizzes, edit: showEditor, results: showResults, result: showResult, payments: showPayments, phone: showPhone, teachers: showTeachers, account: () => showPassword(false) };
+const VIEWS = { quizzes: showQuizzes, edit: showEditor, results: showResults, result: showResult, payments: showPayments, phone: showPhone, teachers: showTeachers, emails: showEmails, account: () => showPassword(false) };
 
 function frame(active, ...content) {
   const links = [["quizzes", "Quizzes"], ["results", "Results"],
-    ...(me.role === "admin" ? [["payments", "Payments"], ["teachers", "Teachers"]] : [["account", "Account"]])];
+    ...(me.role === "admin" ? [["payments", "Payments"], ["teachers", "Teachers"], ["emails", "Emails"]] : [["account", "Account"]])];
   root.replaceChildren(el("div", { className: "wrap studio" },
     el("nav", { className: "side", "aria-label": "Studio" }, links.map(([id, text]) => el("a", { href: "#" + id, "aria-current": id === active ? "page" : null }, text, id === "payments" && me.pendingPayments > 0 && el("strong", { "aria-label": `${me.pendingPayments} to check` }, String(me.pendingPayments))))),
     el("div", { className: "stack-lg", id: "view" }, ...content)));
@@ -336,6 +337,32 @@ async function showTeachers() {
       : emptyPanel("No teachers yet", "Approving a payment creates the teacher's account."));
 }
 
+async function showEmails() {
+  const { emails } = await api("/studio/emails");
+  const type = { results: "Student result", reports: "Teacher report", accounts: "Payment confirmation" };
+  const status = { pending: "Waiting", accepted: "Accepted by Resend", sent: "Sent", delivered: "Delivered", bounced: "Bounced", failed: "Failed" };
+  frame("emails", el("div", { className: "stack" }, el("h1", {}, "Emails"),
+    el("p", { className: "muted" }, "Only “Delivered” means that the email reached the inbox provider. Waiting emails are tried again automatically.")),
+    emails.length ? table(["Recipient", "Email", "Status", ""], emails.map((m) => [
+      el("div", {}, el("strong", {}, m.recipient), el("div", { className: "muted small" }, formatDate(m.createdAt, true))), type[m.type] || m.type,
+      el("div", {}, el("span", { className: "state" + (m.status === "delivered" ? " on" : "") }, status[m.status] || m.status), m.error && el("div", { className: "muted small" }, m.error)),
+      m.status === "failed" && el("button", { className: "btn small plain", onclick: async (e) => {
+        if (!await confirmDialog("Send this email again?", `${m.recipient} may get it twice if the first one did arrive.`, "Send again")) return;
+        await busy(e.target, async () => { await api(`/studio/emails/${m.id}/retry`, { method: "POST" }); await showEmails(); });
+      } }, "Send again")]))
+      : emptyPanel("No emails yet", "Quiz results, teacher reports and payment confirmations are listed here."));
+}
+
+function showName() {
+  const error = el("p", { className: "error", role: "alert" });
+  const button = el("button", { className: "btn" }, "Save name");
+  const form = el("form", { className: "panel pad stack", onsubmit: (event) => {
+    event.preventDefault();
+    busy(button, async () => { ({ me } = await api("/staff/name", { method: "POST", data: { name: form.fullname.value } })); toast("Name saved"); }, error);
+  } }, field("Your name", { name: "fullname", value: me.displayName, maxLength: 100, autocomplete: "name" }, "Used to greet you in emails."), error, button);
+  return form;
+}
+
 function showPassword(forced) {
   const error = el("p", { className: "error", role: "alert" });
   const button = el("button", { className: "btn" }, "Change password");
@@ -351,7 +378,7 @@ function showPassword(forced) {
     field("New password", { name: "next", type: "password", autocomplete: "new-password", minLength: 10, required: true }, "At least 10 characters."),
     error, button);
   if (forced) root.replaceChildren(el("div", { className: "wrap narrow band stack-lg" }, el("h1", {}, "Choose your own password"), form));
-  else frame("account", el("h1", {}, "Account"), form);
+  else frame("account", el("h1", {}, "Account"), showName(), form);
 }
 
 boot();

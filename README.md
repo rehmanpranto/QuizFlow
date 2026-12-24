@@ -39,6 +39,10 @@ An Android phone that receives the wallet's SMS can forward it to `POST /api/sms
 
 The Upay format has not been checked against a real message. If one is not recognised, its payment simply waits for the admin.
 
+## Email
+
+Students get their result, teachers get a report for each submission, and a confirmed payment gets a receipt, all through Resend with templates that are edited in its dashboard. Setup, statuses and limits are in [docs/email.md](docs/email.md). Without the Resend settings, none of these are sent.
+
 ## Tests
 
 ```bash
@@ -55,12 +59,13 @@ TEST_DATABASE_URL=postgresql://localhost/quizflow_test pytest   # wipes that dat
 | `quizflow/studio.py` | Staff sign-in, quiz editing, results |
 | `quizflow/billing.py` | Plans, payments, teacher accounts |
 | `quizflow/wallet_sms.py` | Reads "money received" SMS |
+| `quizflow/emails/` | Email queue, the three emails, Resend webhook and template setup |
 | `quizflow/schema.py` | Table creation and upgrades |
 | `templates/`, `static/` | Pages, styles, scripts, fonts |
 
 ## Known limits
 
-- Student email addresses are not verified, so someone who knows the code can sit a quiz under another person's address. Results stay private to the browser that took the quiz.
+- Student email addresses are not verified, so someone who knows the code can sit a quiz under another person's address. A result opens only in the browser that took the quiz, or through the private link emailed to that address, which works for 90 days.
 - There is no bKash, Nagad or Upay API integration. Payments are checked by hand, or from the SMS on the admin's phone (below).
 
 ## License

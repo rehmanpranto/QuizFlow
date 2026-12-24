@@ -3,14 +3,25 @@ const root = document.getElementById("quiz");
 let paper, answers, current, endsAt, ticker, saveTimer, dirty = false, submitting = false, finished = false;
 
 async function load() {
+  if (location.pathname === "/result") { await loadFromLink(); return; }
   try {
     const data = await api("/quiz");
-    if (data.state === "done") showResult(data.result);
+    if (data.state === "done") { showResult(data.result); sendWaitingEmails(); }
     else if (data.state === "running") begin(data);
     else showReady(data);
   } catch (error) {
     if (error.status === 401) { location.replace("/join"); return; }
     showProblem(error.message);
+  }
+}
+
+/** The link in a result email. The token stays in the part of the address that is never sent to a server. */
+async function loadFromLink() {
+  try {
+    showResult((await api("/result", { method: "POST", data: { token: location.hash.slice(1) } })).result);
+  } catch (error) {
+    root.replaceChildren(el("div", { className: "wrap narrow band stack" }, el("h1", {}, "The result did not open"), el("p", {}, error.message),
+      el("div", { className: "row" }, el("button", { className: "btn", onclick: load }, "Try again"), el("a", { href: "/" }, "Go to QuizFlow"))));
   }
 }
 
@@ -145,6 +156,7 @@ async function submit(timeUp) {
     try {
       const { result } = await api("/quiz/submit", { method: "POST", data: { answers } });
       showResult(result);
+      sendWaitingEmails();
       if (timeUp) toast("Time is up. Your answers were submitted.");
       return;
     } catch (error) {

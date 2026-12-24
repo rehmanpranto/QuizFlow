@@ -3,9 +3,12 @@ import sys
 
 import pytest
 from sqlalchemy import create_engine, text
+from werkzeug.security import generate_password_hash
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from quizflow import create_app  # noqa: E402
+from quizflow import billing, create_app, studio  # noqa: E402
+
+QUICK = "pbkdf2:sha256:1000"
 
 PG = os.getenv("TEST_DATABASE_URL")
 if PG:
@@ -26,7 +29,15 @@ def db_url(tmp_path):
 
 @pytest.fixture
 def app(db_url, monkeypatch):
-    monkeypatch.delenv("MAIL_SERVER", raising=False)
+    # Emptied, not removed: removing them would let the real values in .env back in, and tests would send real email.
+    for name in ("MAIL_SERVER", "RESEND_API_KEY", "RESEND_WEBHOOK_SECRET", "RESEND_RESULTS_TEMPLATE_ID",
+                 "RESEND_REPORTS_TEMPLATE_ID", "RESEND_ACCOUNTS_TEMPLATE_ID", "ADMIN_EMAIL_RECIPIENT", "SITE_URL",
+                 "CRON_SECRET"):
+        monkeypatch.setenv(name, "")
+    # The real setting takes half a second per password, by design. Tests hash hundreds of them.
+    for module in (billing, studio):
+        monkeypatch.setattr(module, "HASH", QUICK)
+    monkeypatch.setattr(studio, "DUMMY_HASH", generate_password_hash("nobody", method=QUICK))
     monkeypatch.setenv("ADMIN_USERNAME", "admin")
     monkeypatch.setenv("ADMIN_PASSWORD", "correct-horse")
     app = create_app({"DATABASE_URL": db_url, "SECRET_KEY": "k" * 32, "ADMIN_PASSWORD": "correct-horse"})

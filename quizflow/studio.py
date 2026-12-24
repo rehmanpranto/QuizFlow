@@ -28,7 +28,7 @@ def _me():
         return {"role": "admin", "name": os.getenv("ADMIN_USERNAME", "admin"),
                 "pendingPayments": PaymentRequest.query.filter_by(status="pending").count()}
     t = g.teacher
-    return {"role": "teacher", "name": t.email, "mustChangePassword": t.must_change_password,
+    return {"role": "teacher", "name": t.email, "displayName": t.name or "", "mustChangePassword": t.must_change_password,
             "plan": {"name": t.plan, "limit": t.quiz_limit, "used": t.quizzes_used,
                      "expiresAt": iso(t.expires_at), "expired": t.expires_at < utcnow()}}
 
@@ -97,6 +97,16 @@ def change_password():
     db.session.commit()
     session["version"] = g.teacher.session_version
     return ok()
+
+
+@bp.post("/staff/name")
+@staff_required
+def change_name():
+    if g.role != "teacher":
+        raise ApiError("Only teachers have a name to set.")
+    g.teacher.name = text_field(body(), "name", "Your name", 100, required=False) or None
+    db.session.commit()
+    return ok(me=_me())
 
 
 # --- Quizzes
