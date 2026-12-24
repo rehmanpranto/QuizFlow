@@ -100,6 +100,7 @@ async function showQuizzes() {
   const newButton = () => (blocked ? el("a", { className: "btn", href: "/pricing" }, plan.expired ? "Renew your plan" : "Get more quizzes") : el("a", { className: "btn", href: "#edit/new" }, "New quiz"));
   frame("quizzes",
     el("div", { className: "row between" }, el("h1", {}, "Quizzes"), newButton()),
+    me.firstPassword && el("p", { className: "notice" }, "You are using your temporary password. You can ", el("a", { href: "#account" }, "choose your own"), " whenever you like."),
     plan && el("p", { className: plan.expired ? "notice" : "muted" }, plan.expired
       ? `Your ${plan.name} plan ended on ${formatDate(plan.expiresAt)}. Renew it to create or open quizzes.`
       : `${plan.name} plan: ${plan.used} of ${plan.limit} quizzes created. It runs until ${formatDate(plan.expiresAt)}.`),
@@ -255,7 +256,7 @@ function credentials(title, email, password, note) {
   return dialog(title, (close) => [
     el("p", {}, note),
     el("p", {}, "Email: ", el("strong", {}, email), el("br"), "Password: ", el("strong", { className: "codetext" }, password)),
-    el("p", { className: "muted" }, "They choose their own password when they first sign in."),
+    el("p", { className: "muted" }, note.startsWith("Pass these") ? "They choose their own password when they next sign in." : "They can change it under Account whenever they like."),
     el("button", { className: "btn", onclick: () => close() }, "Done")]);
 }
 
@@ -371,6 +372,7 @@ function showPassword(forced) {
     busy(button, async () => {
       await api("/staff/password", { method: "POST", data: { current: form.current.value, new: form.next.value } });
       toast("Password changed");
+      me.firstPassword = false;
       if (forced) boot(); else form.reset();
     }, error);
   } },

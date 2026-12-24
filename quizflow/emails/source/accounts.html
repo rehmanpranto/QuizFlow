@@ -10,15 +10,19 @@
 <div style="font-size:16px;line-height:24px;font-weight:600;">{{{SUBSCRIPTION_NAME}}}, valid until {{{SUBSCRIPTION_EXPIRY}}}</div>
 [% endcall %]
 <p style="margin:20px 0 0;">{{{NEXT_STEP}}}</p>
-[[ button("{{{DASHBOARD_URL}}}", "Open my account") ]]
+[[ heading("Sign in") ]]
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+[[ row("Email", "{{{ACCOUNT_EMAIL}}}") ]][[ row("Password", "{{{SIGN_IN_PASSWORD}}}") ]]
+</table>
+[[ button("{{{DASHBOARD_URL}}}", "Sign in") ]]
 [[ heading("Transaction") ]]
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 [[ row("Transaction ID", "{{{TRANSACTION_ID}}}") ]][[ row("Paid with", "{{{PAYMENT_METHOD}}}") ]][[ row("Amount", "{{{PAYMENT_AMOUNT}}}") ]][[ row("Confirmed on", "{{{PAYMENT_DATE}}}") ]][[ row("Status", "{{{PAYMENT_STATUS}}}") ]]
 </table>
 [[ heading("Your plan") ]]
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-[[ row("Plan", "{{{SUBSCRIPTION_NAME}}}") ]][[ row("Quizzes included", "{{{QUIZ_LIMIT}}}") ]][[ row("Valid until", "{{{SUBSCRIPTION_EXPIRY}}}") ]][[ row("Sign in with", "{{{ACCOUNT_EMAIL}}}") ]]
+[[ row("Plan", "{{{SUBSCRIPTION_NAME}}}") ]][[ row("Quizzes included", "{{{QUIZ_LIMIT}}}") ]][[ row("Valid until", "{{{SUBSCRIPTION_EXPIRY}}}") ]]
 </table>
-<p style="margin:20px 0 0;font-size:14px;line-height:21px;color:#5b606b;">Keep this email as your receipt, and keep its button private. QuizFlow never asks for your wallet PIN.</p>
+<p style="margin:20px 0 0;font-size:14px;line-height:21px;color:#5b606b;">Keep this email private: it is your receipt and may show your password. QuizFlow never asks for your wallet PIN.</p>
 [% endblock %]
 [% block reason %]You got this email because this address was used to pay for a QuizFlow plan. If that was not you, reply to tell us.[% endblock %]

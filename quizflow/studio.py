@@ -28,7 +28,8 @@ def _me():
         return {"role": "admin", "name": os.getenv("ADMIN_USERNAME", "admin"),
                 "pendingPayments": PaymentRequest.query.filter_by(status="pending").count()}
     t = g.teacher
-    return {"role": "teacher", "name": t.email, "displayName": t.name or "", "mustChangePassword": t.must_change_password,
+    return {"role": "teacher", "name": t.email, "displayName": t.name or "", "firstPassword": t.has_first_password,
+            "mustChangePassword": t.must_change_password and not t.has_first_password,
             "plan": {"name": t.plan, "limit": t.quiz_limit, "used": t.quizzes_used,
                      "expiresAt": iso(t.expires_at), "expired": t.expires_at < utcnow()}}
 

@@ -226,15 +226,27 @@ def test_payment_is_confirmed_once_and_only_after_approval(app, admin, browser, 
     assert set(v) == set(setup.VARIABLES["accounts"]) and all(v.values())
     assert (v["TEACHER_NAME"], v["PAYMENT_AMOUNT"], v["TRANSACTION_ID"], v["PAYMENT_METHOD"], v["SUBSCRIPTION_NAME"],
             v["QUIZ_LIMIT"]) == ("Farhana", "1,000 BDT", "TRX12345", "bKash", "Standard plan", "15")
-    # The password is not in the email; its link leads to it until the teacher picks their own.
-    assert approved["password"] not in str(mail)
-    address, token = v["DASHBOARD_URL"].split("#")
-    assert address.endswith("/pay/status")
-    assert browser()("POST", "/payments/status", token=token)["password"] == approved["password"]
-    browser()("POST", "/result", token=token, expect=404)
+    # The temporary password signs them in, and they may keep it.
+    assert v["SIGN_IN_PASSWORD"] == approved["password"] and v["DASHBOARD_URL"].endswith("/admin")
+    me = browser()("POST", "/staff/login", username="t@school.edu", password=v["SIGN_IN_PASSWORD"])["me"]
+    assert me["firstPassword"] and not me["mustChangePassword"]
+    assert approved["password"] not in str(logs(app))
     pay(browser, admin, trx="RENEW123")
     renewal = resend.of("accounts")[1]["template"]["variables"]
-    assert renewal["DASHBOARD_URL"].endswith("/admin") and "already have" in renewal["NEXT_STEP"]
+    assert renewal["SIGN_IN_PASSWORD"] == "The one you already use" and "already have" in renewal["NEXT_STEP"]
+    assert approved["password"] not in str(renewal)
+
+
+def test_a_late_confirmation_does_not_show_a_replaced_password(app, admin, browser, resend, later):
+    resend.answers = [(500, "application_error")]
+    _, account, _ = pay(browser, admin)
+    t = browser()
+    t("POST", "/staff/login", username="t@school.edu", password=account["password"])
+    t("POST", "/staff/password", current=account["password"], new="a-new-password")
+    later(minutes=2)
+    t("POST", "/emails/run")
+    [mail] = resend.of("accounts")
+    assert mail["template"]["variables"]["SIGN_IN_PASSWORD"] == "The one you already use"
 
 
 def test_rejected_payment_sends_no_confirmation(app, admin, browser, resend):

@@ -2,7 +2,8 @@
 
 python -m quizflow.emails preview FOLDER    write the starting designs as web pages, with sample data
 python -m quizflow.emails publish           create and publish the templates that are not in Resend yet
-python -m quizflow.emails publish --replace overwrite them, including changes made in the Resend dashboard
+python -m quizflow.emails publish --replace [results|reports|accounts]
+                                            overwrite all or one, including changes made in the Resend dashboard
 python -m quizflow.emails check             is the domain verified, and are the templates published?
 python -m quizflow.emails test ADDRESS      send all three with sample data
 """
@@ -51,10 +52,11 @@ def _find(resend, kind):
 
 
 def publish(resend, replace):
+    """`replace` holds the kinds to overwrite if they are already there."""
     lines = []
     for kind, k in config.KINDS.items():
         found = _find(resend, kind)
-        if found and not replace:
+        if found and kind not in replace:
             print(f"{k.name}: already in Resend ({found.get('status')}), left as it is")
             template = found["id"]
         else:
@@ -101,6 +103,8 @@ def main(args):
             with open(os.path.join(args[1], f"{kind}.html"), "w", encoding="utf-8") as file:
                 file.write(fill(source(kind), samples(kind)))
         return 0
+    if command == "publish" and args[1:] and (args[1] != "--replace" or not set(args[2:]) <= set(config.KINDS)):
+        command = ""  # a typing mistake must not overwrite anything
     if command not in ("publish", "check", "test") or (command == "test") != (len(args) == 2 and "@" in args[-1]):
         print(__doc__)
         return 2
@@ -111,7 +115,7 @@ def main(args):
     resend.api_key = config.api_key()
     try:
         if command == "publish":
-            publish(resend, "--replace" in args)
+            publish(resend, (args[2:] or list(config.KINDS)) if args[1:] else [])
         elif command == "check":
             return 0 if check(resend) else 1
         else:

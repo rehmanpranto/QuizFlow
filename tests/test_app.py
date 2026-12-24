@@ -227,11 +227,11 @@ def test_payment_to_teacher_account(app, admin, browser):
 
     t = browser()
     me = t("POST", "/staff/login", username="T@school.edu", password=account["password"])["me"]
-    assert me["mustChangePassword"] and me["plan"]["limit"] == 10
+    assert me["firstPassword"] and not me["mustChangePassword"] and me["plan"]["limit"] == 10
     t("GET", "/studio/payments", expect=403)
     t("POST", "/staff/password", current="nope", new="a-new-password", expect=403)
     t("POST", "/staff/password", current=account["password"], new="a-new-password")
-    assert t("GET", "/staff/me")["me"]["mustChangePassword"] is False
+    assert t("GET", "/staff/me")["me"]["firstPassword"] is False
 
     theirs = make_quiz(admin)
     t("GET", f"/studio/quizzes/{theirs['id']}", expect=404)
@@ -251,6 +251,9 @@ def test_payment_to_teacher_account(app, admin, browser):
         db.session.commit()
         tid = Teacher.query.one().id
     t("POST", "/studio/quizzes", title="More", questions=[mc()], expect=403)
+    reset = admin("POST", f"/studio/teachers/{tid}/reset-password")["password"]
+    after = t("POST", "/staff/login", username="t@school.edu", password=reset)["me"]
+    assert after["mustChangePassword"] and not after["firstPassword"]
     admin("POST", f"/studio/teachers/{tid}/active", active=False)
     t("GET", "/staff/me", expect=401)
 

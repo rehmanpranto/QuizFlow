@@ -38,7 +38,7 @@ const VIEWS = {
   approved: (d) => (d.password ? [
     el("h1", {}, "Your account is ready"),
     detail("Email", d.email), detail("First password", d.password),
-    el("p", { className: "muted" }, "You will choose your own password when you sign in. After that, this one stops working."),
+    el("p", { className: "muted" }, "This password keeps working until you change it. You can do that under Account."),
     el("a", { className: "btn full", href: "/admin" }, "Sign in"),
   ] : [
     el("h1", {}, "Your plan is active"), summary(d),

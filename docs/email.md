@@ -28,6 +28,8 @@ Nothing is sent twice: the table allows one row per event, a row is claimed befo
 
 **Statuses:** Waiting → Accepted by Resend → Sent → Delivered, or Bounced, or Failed. Only *Delivered* means the recipient's provider took it. The admin sees them under **Emails** in the studio and can send a failed one again.
 
+**The first password:** when a payment opens a new account, the confirmation includes a temporary password. It works until the teacher changes it under **Account**, which is optional. Because the email shows a password, people with access to the Resend account can read it too. A password reset by the admin must still be changed at the next sign-in.
+
 ## Set it up
 
 1. In Resend, open **Domains** and check that `mail.quizflow.buzz` is *Verified*. An inbox on its own does not allow sending.
@@ -58,7 +60,7 @@ Open **Templates** in Resend, edit, then press **Publish**. Live emails use the 
 
 - Keep variables exactly as they are, like `{{{STUDENT_NAME}}}`. You may move, repeat or remove them.
 - A new variable must also be added to `VARIABLES` and `build()` in `results.py`, `reports.py` or `accounts.py`. A template that uses a variable the code does not send, with no fallback, is refused by Resend.
-- `quizflow/emails/source/` is only the starting design. `publish --replace` overwrites what was changed in Resend.
+- `quizflow/emails/source/` is only the starting design. `publish --replace accounts` (or `results`, `reports`) overwrites what was changed in Resend.
 
 ## Limits
 

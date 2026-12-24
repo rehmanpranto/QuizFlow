@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.security import generate_password_hash
 
 from . import mailer, wallet_sms
-from .core import (ApiError, admin_required, body, check_rate, client_key, email_field, iso, ok, read_link, record_rate,
+from .core import (ApiError, admin_required, body, check_rate, client_key, email_field, iso, ok, record_rate,
                    text_field)
 from .emails import config as email_config, service as emails
 from .models import PaymentRequest, Setting, Teacher, WalletReceipt, db, utcnow
@@ -45,7 +45,7 @@ def _hash(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _first_password(payment):
+def first_password(payment):
     """The first password for an account, derived so that it never has to be stored."""
     digest = hmac.new(current_app.secret_key.encode(), f"first-password:{payment.id}:{payment.token_hash}".encode(),
                       hashlib.sha256).digest()
@@ -107,9 +107,6 @@ def payment_status():
     """What the applicant's status page shows. POST keeps the token out of server logs."""
     token = text_field(body(), "token", "The link", 100)
     payment = PaymentRequest.query.filter_by(token_hash=_hash(token)).first()
-    if not payment:  # the link in the confirmation email is signed instead
-        payment_id = read_link("payment", token)
-        payment = db.session.get(PaymentRequest, payment_id) if isinstance(payment_id, int) else None
     if not payment:
         raise ApiError("This payment link is not valid.", 404)
     data = {"status": payment.status, "email": payment.email, "plan": payment.plan, "amount": payment.amount,
@@ -117,8 +114,8 @@ def payment_status():
     if payment.status == "approved":
         teacher = Teacher.query.filter_by(email=payment.email).first()
         # Only until the teacher picks a password, and never for an account that already existed.
-        if payment.created_account and teacher and teacher.must_change_password and teacher.session_version == 1:
-            data["password"] = _first_password(payment)
+        if payment.created_account and teacher and teacher.has_first_password:
+            data["password"] = first_password(payment)
     return ok(**data)
 
 
@@ -156,7 +153,7 @@ def _activate(payment_id, reason=None):
         teacher.expires_at = max(teacher.expires_at, now) + timedelta(days=PLAN_DAYS)
         teacher.is_active = True
     else:
-        password = _first_password(payment)
+        password = first_password(payment)
         teacher = Teacher(email=payment.email, password_hash=generate_password_hash(password, method=HASH),
                           name=payment.name, expires_at=now + timedelta(days=PLAN_DAYS))
         db.session.add(teacher)
@@ -170,7 +167,7 @@ def _activate(payment_id, reason=None):
     until = teacher.expires_at.strftime("%d %B %Y")
     text = f"Your payment is confirmed. Your {payment.plan} plan runs until {until}.\n\n"
     text += f"Sign in: {request.url_root}admin\nEmail: {teacher.email}\n"
-    text += (f"First password: {password}\n\nYou will be asked to choose your own when you sign in."
+    text += (f"First password: {password}\n\nYou can change it under Account."
              if password else "Use the password you already have.")
     emailed = mailer.send(teacher.email, "Your QuizFlow account is ready", text)
     return {"email": teacher.email, "password": password, "emailed": emailed}

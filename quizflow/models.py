@@ -41,6 +41,11 @@ class Teacher(db.Model):
     expires_at = db.Column(db.DateTime, nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow)
 
+    @property
+    def has_first_password(self):
+        """Still the one we made when they paid. An admin's reset is different: it must be changed."""
+        return self.must_change_password and self.session_version == 1
+
 
 class Quiz(db.Model):
     __tablename__ = "quizzes"

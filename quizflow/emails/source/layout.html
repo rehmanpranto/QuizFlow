@@ -8,8 +8,9 @@
 <title>[[ name ]]</title>
 <!--[if mso]><style>* { font-family: Arial, sans-serif !important; }</style><![endif]-->
 <style>
-@font-face { font-family: "Montserrat"; font-style: normal; font-weight: 400 800; src: url("[[ site ]]/static/fonts/montserrat-latin.woff2") format("woff2"); }
-@media (max-width: 480px) {
+[% for weight in (400, 600, 700, 800) %]
+@font-face { font-family: "Poppins"; font-style: normal; font-weight: [[ weight ]]; src: url("[[ site ]]/static/fonts/poppins-latin-[[ weight ]].woff2") format("woff2"); }
+[% endfor %]@media (max-width: 480px) {
   .outer { padding: 12px 8px !important; }
   .pad { padding-left: 20px !important; padding-right: 20px !important; }
   .score { font-size: 46px !important; }
@@ -36,8 +37,8 @@
 </td></tr></table>[% endmacro %]
 <body style="margin:0;padding:0;background-color:#f3f4f6;">
 <div style="display:none;max-height:0;overflow:hidden;">[% block preview %][% endblock %]</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f3f4f6" style="background-color:#f3f4f6;"><tr><td class="outer" align="center" style="padding:28px 16px;font-family:Montserrat,'Anek Bangla','Noto Sans Bengali','Segoe UI',Helvetica,Arial,sans-serif;">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #d9dce2;border-radius:6px;border-collapse:separate;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f3f4f6" style="background-color:#f3f4f6;"><tr><td class="outer" align="center" style="padding:28px 16px;font-family:Poppins,'Anek Bangla','Noto Sans Bengali','Segoe UI',Helvetica,Arial,sans-serif;">
+<table role="presentation" align="center" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;margin:0 auto;background-color:#ffffff;border:1px solid #d9dce2;border-radius:6px;border-collapse:separate;">
 <tr><td class="pad" style="padding:20px 32px;border-bottom:1px solid #d9dce2;">
 <a href="[[ site ]]" style="text-decoration:none;color:#25282e;font-size:20px;font-weight:700;"><img src="[[ site ]]/static/email/quizflow-logo.png" width="144" height="28" alt="QuizFlow" style="display:block;border:0;height:28px;width:144px;"></a>
 </td></tr>
@@ -45,9 +46,9 @@
 [% block body %][% endblock %]
 </td></tr>
 </table>
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;"><tr><td class="pad" style="padding:20px 32px;font-size:13px;line-height:20px;color:#5b606b;">
-[% block reason %][% endblock %]<br>
-<a href="[[ site ]]" style="color:#b4245f;">QuizFlow</a>: timed quizzes for classrooms.
+<table role="presentation" align="center" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto;"><tr><td class="pad" bgcolor="#f3f4f6" style="padding:20px 32px;background-color:#f3f4f6;font-size:13px;line-height:20px;color:#5b606b;">
+<p style="margin:0;font-size:13px;line-height:20px;color:#5b606b;">[% block reason %][% endblock %]</p>
+<p style="margin:0;font-size:13px;line-height:20px;color:#5b606b;"><a href="[[ site ]]" style="color:#b4245f;">QuizFlow</a>: timed quizzes for classrooms.</p>
 </td></tr></table>
 </td></tr></table>
 </body>
