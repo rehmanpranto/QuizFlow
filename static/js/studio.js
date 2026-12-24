@@ -18,6 +18,14 @@ async function boot() {
   sendWaitingEmails();
 }
 
+/** Phones zoom in on a text box and stay that way, which cuts off the page that follows. People can still zoom by hand. */
+function zoomOut() {
+  if (!window.visualViewport || visualViewport.scale < 1.01) return;
+  const meta = document.querySelector("meta[name=viewport]"), normal = meta.content;
+  meta.content = normal + ", maximum-scale=1";
+  setTimeout(() => { meta.content = normal; }, 300);
+}
+
 function showLogin() {
   document.getElementById("account").replaceChildren(el("a", { href: "/pricing" }, "Get an account"));
   const error = el("p", { className: "error", role: "alert" });
@@ -26,11 +34,13 @@ function showLogin() {
     event.preventDefault();
     busy(button, async () => {
       await api("/staff/login", { method: "POST", data: { username: form.username.value, password: form.password.value } });
+      document.activeElement?.blur();
+      zoomOut();
       boot();
     }, error);
   } },
     el("h1", {}, "Teacher sign-in"),
-    field("Email or username", { name: "username", autocomplete: "username", required: true }),
+    field("Email or username", { name: "username", autocomplete: "username", autocapitalize: "none", spellcheck: false, required: true }),
     field("Password", { name: "password", type: "password", autocomplete: "current-password", required: true }),
     error, button);
   root.replaceChildren(el("div", { className: "wrap narrow band" }, form));
@@ -105,10 +115,12 @@ function go(hash) { if (location.hash === hash) route(); else location.hash = ha
 function table(headings, rows) {
   return el("div", { className: "panel scroll" }, el("table", {},
     el("thead", {}, el("tr", {}, headings.map((h) => el("th", { scope: "col" }, h || el("span", { className: "sr" }, "Actions"))))),
-    el("tbody", {}, rows.map((cells) => el("tr", {}, cells.map((c, i) => el("td", { className: i === 0 ? "wide" : headings[i] ? "" : "acts", "data-label": i && headings[i] ? headings[i] : null }, c)))))));
+    el("tbody", {}, rows.map((cells) => el("tr", {}, cells.map((c, i) => el("td", { className: (i === 0 ? "wide " : "") + (headings[i] ? "c-" + headings[i].toLowerCase().replace(/ .*/, "") : "acts"), "data-label": i && headings[i] ? headings[i] : null }, c)))))));
 }
 const emptyPanel = (title, text, action) => el("div", { className: "panel empty stack" }, el("h2", {}, title), el("p", { className: "muted" }, text), action);
-const two = (first, second) => el("div", {}, el("strong", {}, first), second && el("div", { className: "muted small" }, second));
+/** A long email address breaks before the @, not in the middle of a word. */
+const soft = (text) => (typeof text === "string" && /^\S+@\S+$/.test(text) ? el("span", {}, text.split("@")[0], el("wbr"), "@" + text.split("@")[1]) : text);
+const two = (first, second) => el("div", {}, el("strong", {}, soft(first)), second && el("div", { className: "muted small" }, soft(second)));
 const state = (on, text, title) => el("span", { className: "state" + (on ? " on" : ""), title }, text);
 const when = (iso) => (iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
   ...(new Date(iso).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) }) : "");
@@ -128,7 +140,7 @@ function listing({ items, headings, row, words, tabs, label, extra }) {
     bar.querySelectorAll(".tabs button").forEach((b, i) => b.setAttribute("aria-pressed", String(i === look.tab)));
   };
   const bar = el("div", { className: "toolbar no-print" },
-    tabs && el("div", { className: "tabs", role: "group", "aria-label": "Show" }, tabs.map(([name, test], i) => el("button", { type: "button", onclick: () => { look.tab = i; look.shown = SIZE; draw(); } }, name, el("span", { className: "num" }, String(items.filter(test).length))))),
+    tabs && el("div", { className: "tabs", role: "group", "aria-label": "Show" }, tabs.map(([name, test], i) => el("button", { type: "button", onclick: () => { look.tab = i; look.shown = SIZE; draw(); } }, name, items.some(test) && el("span", { className: "num" }, String(items.filter(test).length))))),
     extra, items.length > 6 && el("input", { type: "search", placeholder: label, "aria-label": label, value: look.text, oninput: (e) => { look.text = e.target.value; look.shown = SIZE; draw(); } }));
   draw();
   return el("div", { className: "stack" }, bar.childElementCount > 0 && bar, body);

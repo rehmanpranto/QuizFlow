@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 {% block head %}{% endblock %}
 </head>
-<body>
+<body{% block body_class %}{% endblock %}>
 <a class="skip" href="#main">Skip to content</a>
 {% block header %}
 <header class="site-head"><div class="wrap">

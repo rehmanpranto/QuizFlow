@@ -383,26 +383,43 @@ dialog::backdrop { background: rgb(37 40 46 / .5); }
   .site-head nav { font-size: .875rem; }
   .site-head .wrap { gap: .75rem; }
   #sample { box-shadow: none; }
-  /* Tables become one card per row, so no action hides off screen. */
-  thead { display: none; }
-  tr { display: block; padding: .85rem 1rem; border-bottom: 1px solid var(--line); }
-  tbody tr:last-child { border-bottom: 0; }
-  td { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .25rem 0; border: 0; overflow-wrap: anywhere; }
-  td[data-label]::before { content: attr(data-label); color: var(--muted); flex: none; }
-  /* In the studio a card stays short: the name on its own line, then the details side by side. */
-  .view tr { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.1rem; }
-  .view td { padding: 0; white-space: normal; gap: .4rem; } .view td.wide { flex: 1 1 0; min-width: 0; }
-  .view tr::after { content: ""; order: 1; flex: 1 0 100%; } .view td[data-label] { order: 2; }
-  .view td[data-label]::before { font-size: .875rem; } .view td.acts { order: 1; margin-left: auto; align-self: flex-start; } .view td.acts:empty { display: none; }
   .toolbar > *, .toolbar input[type=search], .toolbar select { width: 100%; max-width: none; margin: 0; }
-  .tabs button { flex: 1; padding-inline: .4rem; }
-  .figures > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; padding-block: .8rem; }
-  .figures > div + div { border-left: 0; border-top: 1px solid var(--line); } .figures dd { text-align: right; } .figures b { font-size: 1.25rem; }
+  .tabs { overflow-x: auto; } .tabs button { flex: 1 0 auto; padding-inline: .45rem; font-size: .9375rem; } .tabs button .num { margin-left: .25rem; }
+  .figures { grid-template-columns: minmax(0, 1fr); }
+  .figures > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; padding: .9rem 1rem; }
+  .figures > div + div { border-left: 0; border-top: 1px solid var(--line); }
+  .figures dd { text-align: right; } .figures b { font-size: 1.25rem; } .figures dd span { display: block; }
   .jobs li { flex-wrap: wrap; }
-  .page-head > div:first-child { flex-basis: 10rem; }
+  .page-head { gap: .85rem 1rem; } .page-head > div:first-child { flex-basis: 7rem; } .page-head > div:has(p) { flex-basis: 100%; }
+  /* Dialogs come up from the bottom, near the thumb. */
+  .studio-page dialog { width: 100%; max-width: 100%; max-height: 92vh; margin: auto 0 0; border-width: 1px 0 0; border-radius: .9rem .9rem 0 0; padding: 1.25rem var(--gutter) 1.5rem; }
+  .studio-page dialog .row > .btn { flex: 1 1 auto; } .studio-page dialog .fields { grid-template-columns: 1fr 1fr; gap: .85rem; }
   .pick { grid-template-columns: 1fr; }
   .cues li:not(.on) span { display: none; }
   .desks { gap: .45rem; } .desks i { width: 2.2rem; height: 2.2rem; }
+}
+/* The studio on phones and tablets. Not for print, where the merit list stays a table. */
+@media screen and (max-width: 56rem) {
+  /* Each table row becomes a card: its name and actions on top, then the details side by side. */
+  thead { display: none; }
+  .view tr { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.1rem; padding: .95rem 1rem; border-bottom: 1px solid var(--line); }
+  .view tbody tr:last-child { border-bottom: 0; } .view tbody tr:hover { background: none; }
+  .view tr::after { content: ""; order: 1; flex: 1 0 100%; }
+  .view td { display: flex; align-items: center; gap: .4rem; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; order: 2; }
+  .view td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: .875rem; flex: none; }
+  .view td.wide { order: 0; flex: 1 1 0; min-width: 0; } .view td.wide > div { min-width: 0; }
+  .view td.wide.c-code { flex: 1 0 auto; } .view td.wide .codetext { letter-spacing: .03em; }
+  .view td.acts { order: 1; margin-left: auto; align-self: flex-start; } .view td.acts:empty { display: none; }
+  /* The one number that matters sits at the top right, and what explains itself needs no label. */
+  .view td.c-score, .view td.c-marks, .view td.c-paid { order: 1; margin-left: auto; text-align: right; }
+  .view td:is(.c-score, .c-marks, .c-paid, .c-quiz, .c-submitted, .c-sent, .c-email, .c-created)::before { display: none; }
+  .view td:not(.wide):is(.c-quiz, .c-submitted, .c-sent, .c-email, .c-created) { color: var(--muted); font-size: .9375rem; } .clip { white-space: normal; }
+  /* Everything you press is at least 44 pixels tall. */
+  .view .btn.small, .studio-page dialog .btn { min-height: 2.75rem; min-width: 2.75rem; }
+  .tabs button { min-height: 2.75rem; } .menu button { min-height: 2.75rem; } .side a { min-height: 2.75rem; }
+  .view .link, .view .name, .view .back, .lines a, .view td > a, .placed a, .view h2 + a, .savebar a, .studio-head .link, .studio-head .brand { display: inline-flex; align-items: center; min-height: 2.75rem; margin-block: -.55rem; }
+  .view .back { margin-block: -.75rem 0; }
+  .side { position: sticky; top: 0; z-index: 6; max-height: 100vh; overflow-y: auto; }
 }
 @media (max-width: 22rem) {
   .site-head nav .btn { display: none; }
