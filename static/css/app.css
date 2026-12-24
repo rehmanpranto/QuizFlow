@@ -329,6 +329,8 @@ input.code::placeholder { letter-spacing: .02em; font-weight: 400; font-size: 1.
 .checks dl { display: grid; gap: .3rem; } .checks dl > div { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); align-items: baseline; }
 .checks dt { color: var(--muted); } .checks dd { overflow-wrap: anywhere; } .checks .link { padding: 0; }
 .pick.two { grid-template-columns: 1fr 1fr; }
+.check-this { border-left: 4px solid var(--rose); padding-left: .75rem; font-weight: 600; } .notice ul { padding-left: 1.25rem; }
+input[type=file] { padding: .35rem 0; font: inherit; font-size: .9375rem; } input[type=file]::file-selector-button { font: inherit; font-weight: 600; margin-right: .75rem; border: 1px solid #8f95a1; border-radius: 4px; background: #fff; color: var(--ink); padding: .3rem .7rem; }
 dialog.wide { width: min(42rem, calc(100vw - 2rem)); }
 .panel { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); }
 .panel.pad { padding: clamp(1rem, 3vw, 1.5rem); }

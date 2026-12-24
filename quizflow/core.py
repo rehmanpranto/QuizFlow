@@ -139,6 +139,11 @@ def admin_required(view):
     return wrapper
 
 
+def require_live_plan():
+    if g.role == "teacher" and g.teacher.expires_at < utcnow():
+        raise ApiError("Your plan has expired. Renew it to create or open quizzes.", 403)
+
+
 # --- Grading
 
 def grade(quiz, answers):

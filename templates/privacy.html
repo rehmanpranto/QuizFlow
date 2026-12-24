@@ -12,10 +12,11 @@
   <div class="split"><h2>If you teach</h2><dl class="facts">
     <div><dt>Your account</dt><dd>Your email address, your name if you give it, your plan, and your quizzes. Your password is stored in a form we cannot read.</dd></div>
     <div><dt>Your payment</dt><dd>The wallet you used, the number you sent from, the amount, the TrxID and any promo code. We never ask for your wallet PIN.</dd></div>
-    <div><dt>Your students</dt><dd>You decide who takes your quizzes. Before you ask for selfies, make sure your school allows it, and parents too if your students are children.</dd></div>
+    {% if pdf %}<div><dt>PDFs you turn into questions</dt><dd>The pages you choose go to Anthropic, whose AI, Claude, reads them. Anthropic keeps them for about 30 days. We do not keep the PDF, only how many you have read. Do not choose pages with students' names or marks on them.</dd></div>
+    {% endif %}<div><dt>Your students</dt><dd>You decide who takes your quizzes. Before you ask for selfies, make sure your school allows it, and parents too if your students are children.</dd></div>
   </dl></div>
   <div class="split"><h2>Behind the scenes</h2><dl class="facts">
-    <div><dt>Companies that work for us</dt><dd>Vercel runs the site and counts page visits, Neon stores the database, and Resend delivers our emails. We do not sell your details or show adverts.</dd></div>
+    <div><dt>Companies that work for us</dt><dd>Vercel runs the site and counts page visits, Neon stores the database, {% if pdf %}Anthropic's AI reads PDFs that teachers choose, {% endif %}and Resend delivers our emails. We do not sell your details or show adverts.</dd></div>
     <div><dt>Cookies</dt><dd>One cookie keeps you signed in, or keeps your place in a quiz.</dd></div>
     <div><dt>Keeping out abuse</dt><dd>To stop people guessing codes and passwords, we keep the internet address behind some attempts for about a day.</dd></div>
     {% if support_email %}<div><dt>Questions</dt><dd>Write to <a href="mailto:{{ support_email }}">{{ support_email }}</a>.</dd></div>{% endif %}

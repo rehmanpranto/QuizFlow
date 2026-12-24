@@ -306,14 +306,29 @@ async function showEditor(id) {
         problems.length ? `To check: ${problems.slice(0, 4).join(" ")}${problems.length > 4 ? ` And ${problems.length - 4} more.` : ""}` : "");
     });
     return [box, found, el("div", { className: "row" }, go, el("button", { className: "btn plain", onclick: () => close() }, "Cancel"))];
-  }).then((questions) => {
+  }).then((questions) => addAll(questions));
+  const addAll = (questions) => {
     if (!questions?.length) return;
     quiz.questions = quiz.questions.filter((q) => !isBlank(q));
     const first = quiz.questions.length;
     quiz.questions.push(...questions);
     touch(); draw(first);
     toast(`${plural(questions.length, "question")} added. Check them, then save.`);
-  });
+  };
+  const fromPdf = async () => {
+    if (!me.pdf.left) { toast("You have used every PDF in your plan for now. You can still paste questions."); return; }
+    const answer = await pdfDialog(me.pdf);
+    if (!answer) return;
+    me.pdf = answer.pdf || me.pdf;
+    const first = quiz.questions.filter((q) => !isBlank(q)).length;
+    addAll(answer.questions);
+    const unsure = answer.questions.flatMap((q, i) => (q.note ? [first + i + 1] : []));
+    pdfNote.replaceChildren(el("div", { className: "notice stack" },
+      el("p", {}, el("strong", {}, `${plural(answer.questions.length, "question")} from your PDF. `), "Read each one before you save: the AI can make mistakes, also in the answers."),
+      unsure.length > 0 && el("p", {}, `Look closely at question${unsure.length === 1 ? "" : "s"} ${unsure.join(", ")}. The reason is on the question.`),
+      answer.leftOut.length > 0 && el("div", {}, el("p", {}, "Left out:"), el("ul", {}, answer.leftOut.map((line) => el("li", {}, line))))));
+  };
+  const pdfNote = el("div", { role: "status" });
 
   const draw = (focusIndex) => {
     list.replaceChildren(...quiz.questions.map((q, i) => questionCard(q, i)));
@@ -330,6 +345,7 @@ async function showEditor(id) {
           el("button", { type: "button", className: "btn small plain", disabled: i === 0, "aria-label": `Move question ${i + 1} up`, onclick: () => move(i, -1) }, "↑"),
           el("button", { type: "button", className: "btn small plain", disabled: i === quiz.questions.length - 1, "aria-label": `Move question ${i + 1} down`, onclick: () => move(i, 1) }, "↓"),
           el("button", { type: "button", className: "btn small danger", "aria-label": `Remove question ${i + 1}`, onclick: () => { quiz.questions.splice(i, 1); touch(); draw(); } }, "Remove"))),
+      q.note && el("p", { className: "check-this small" }, q.note),
       field("Question", { tag: "textarea", rows: 2, maxLength: 5000, value: q.text, oninput: bind(q, "text") }),
       q.type === "written"
         ? [field("Sample answer", { tag: "textarea", rows: 3, maxLength: 5000, value: q.sampleAnswer, oninput: bind(q, "sampleAnswer") }, "Shown to you when you mark, and to students if they can see answers."),
@@ -364,8 +380,8 @@ async function showEditor(id) {
       el("label", { className: "check" }, el("input", { type: "checkbox", checked: quiz.showAnswers, onchange: (e) => { quiz.showAnswers = e.target.checked; touch(); } }), el("span", {}, "Show students the correct answers after they submit")),
       el("label", { className: "check" }, el("input", { type: "checkbox", checked: quiz.shuffle, onchange: (e) => { quiz.shuffle = e.target.checked; touch(); } }), el("span", {}, "Shuffle questions and options for each student", el("small", { className: "hint" }, "Avoid options such as “Both A and B”, because the letters change."))),
       el("label", { className: "check" }, el("input", { type: "checkbox", checked: quiz.askPhoto, onchange: (e) => { quiz.askPhoto = e.target.checked; touch(); } }), el("span", {}, "Ask students for a selfie before they start", el("small", { className: "hint" }, "You see it next to their result, to check who took the quiz. Photos are deleted after 30 days.")))),
-    el("h2", {}, "Questions"), list,
-    el("div", { className: "row" }, el("button", { type: "button", className: "btn plain", onclick: paste }, "Paste questions"), el("button", { type: "button", className: "btn plain", onclick: () => add(blankChoice()) }, "Add multiple choice"), el("button", { type: "button", className: "btn plain", onclick: () => add(blankWritten()) }, "Add written question")),
+    el("h2", {}, "Questions"), pdfNote, list,
+    el("div", { className: "row" }, me.pdf && el("button", { type: "button", className: "btn plain", onclick: fromPdf }, "Questions from a PDF"), el("button", { type: "button", className: "btn plain", onclick: paste }, "Paste questions"), el("button", { type: "button", className: "btn plain", onclick: () => add(blankChoice()) }, "Add multiple choice"), el("button", { type: "button", className: "btn plain", onclick: () => add(blankWritten()) }, "Add written question")),
     el("div", { className: "savebar stack" }, error, el("div", { className: "row" }, save, el("a", { href: "#quizzes" }, "Cancel"))));
   draw();
   frame("quizzes", el("div", { className: "stack-lg column" }, heading(copyOf ? "Copy of a quiz" : isNew ? "New quiz" : "Edit quiz", { back: ["#quizzes", "Quizzes"] }), form));

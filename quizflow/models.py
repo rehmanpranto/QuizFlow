@@ -275,6 +275,18 @@ class EmailLog(db.Model):
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
 
+class PdfRead(db.Model):
+    """One PDF read by Claude. The pages themselves are never kept."""
+    __tablename__ = "pdf_reads"
+    id = db.Column(db.Integer, primary_key=True)
+    owner_id = db.Column(db.Integer, index=True)  # teacher_accounts.id; NULL = admin
+    pages = db.Column(db.Integer, nullable=False)
+    questions = db.Column(db.Integer)  # empty until it has finished
+    input_tokens = db.Column(db.Integer)
+    output_tokens = db.Column(db.Integer)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+
+
 class Setting(db.Model):
     __tablename__ = "app_settings"
     key = db.Column(db.String(50), primary_key=True)

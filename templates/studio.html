@@ -5,6 +5,6 @@
 {% block header %}<header class="site-head studio-head"><div class="wrap">
   <a class="brand" href="/"><i></i><i></i> QuizFlow</a><nav id="account" aria-label="Account"></nav>
 </div></header>{% endblock %}
-{% block main %}<div id="studio"><p class="wrap band muted">Loading…</p></div>{% endblock %}
+{% block main %}<div id="studio" data-pdf-reader="{{ url_for('static', filename='js/pdfjs/pdf.min.mjs') }}" data-pdf-worker="{{ url_for('static', filename='js/pdfjs/pdf.worker.min.mjs') }}"><p class="wrap band muted">Loading…</p></div>{% endblock %}
 {% block footer %}{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/paste.js') }}" defer></script><script src="{{ url_for('static', filename='js/studio.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/paste.js') }}" defer></script><script src="{{ url_for('static', filename='js/pdf.js') }}" defer></script><script src="{{ url_for('static', filename='js/studio.js') }}" defer></script>{% endblock %}

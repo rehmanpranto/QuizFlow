@@ -8,6 +8,7 @@
     <section class="plan"><h2>{{ name }}</h2><strong class="num">{{ plan.price }} BDT</strong><span>{{ plan.quizzes }} quizzes in {{ days }} days</span><a class="btn plain" href="/pay?plan={{ name }}">Choose {{ name }}</a></section>
   {% endfor %}</div>
   <div class="split"><h2>In every plan</h2><dl class="facts">
+    {% if pdf %}<div><dt>Questions from a PDF</dt><dd>Choose up to {{ pdf }} pages of a question paper or a lesson, typed or scanned, and an AI prepares the questions. You check them before you save. One PDF for each quiz in your plan, and two spare.</dd></div>{% endif %}
     <div><dt>Paste from Word</dt><dd>Paste a whole question paper, in English or Bangla, and get a quiz ready to check.</dd></div>
     <div><dt>Marks the way you give them</dt><dd>Negative marking of 0.25, 0.5 or 1, a pass mark, and written answers you mark yourself.</dd></div>
     <div><dt>Harder to copy</dt><dd>Shuffle questions and options for each student, ask for a selfie, and see who left the page.</dd></div>

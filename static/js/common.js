@@ -1,13 +1,13 @@
 "use strict";
 
 /** Calls the API and returns its data, or throws an Error with a readable message. */
-async function api(path, { method = "GET", data, ...rest } = {}) {
+async function api(path, { method = "GET", data, form, ...rest } = {}) {
   let response;
   try {
     response = await fetch("/api" + path, {
       method,
-      headers: { "X-QuizFlow": "1", ...(method === "GET" ? {} : { "Content-Type": "application/json" }) },
-      body: method === "GET" ? undefined : JSON.stringify(data ?? {}),
+      headers: { "X-QuizFlow": "1", ...(method === "GET" || form ? {} : { "Content-Type": "application/json" }) },
+      body: form || (method === "GET" ? undefined : JSON.stringify(data ?? {})),
       ...rest,
     });
   } catch {

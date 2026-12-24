@@ -11,8 +11,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import contains_eager, defer, joinedload
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from . import pdf
 from .core import (ApiError, admin_required, apply_totals, body, check_rate, client_key, int_field, iso, load_staff, new_code,
-                   ok, record_rate, staff_required, text_field)
+                   ok, record_rate, require_live_plan, staff_required, text_field)
 from .models import (PHOTO_LIFE, Attempt, EmailLog, PaymentRequest, Question, Quiz, Selfie, Submission, Teacher, db,
                      utcnow)
 
@@ -29,9 +30,9 @@ DUMMY_HASH = ("pbkdf2:sha256:600000$aMbkhWap7crhq2E3$4322852b6bda5ea70a6660"
 def _me():
     if g.role == "admin":
         return {"role": "admin", "name": os.getenv("ADMIN_USERNAME", "admin"),
-                "pendingPayments": PaymentRequest.query.filter_by(status="pending").count()}
+                "pdf": pdf.allowance(), "pendingPayments": PaymentRequest.query.filter_by(status="pending").count()}
     t = g.teacher
-    return {"role": "teacher", "name": t.email, "displayName": t.name or "", "firstPassword": t.has_first_password,
+    return {"role": "teacher", "name": t.email, "pdf": pdf.allowance(), "displayName": t.name or "", "firstPassword": t.has_first_password,
             "mustChangePassword": t.must_change_password and not t.has_first_password,
             "plan": {"name": t.plan, "limit": t.quiz_limit, "used": t.quizzes_used, "students": t.student_limit,
                      "expiresAt": iso(t.expires_at), "expired": t.expires_at < utcnow()}}
@@ -260,15 +261,10 @@ def _save(quiz):
     return ok(quiz=_full(quiz))
 
 
-def _require_live_plan():
-    if g.role == "teacher" and g.teacher.expires_at < utcnow():
-        raise ApiError("Your plan has expired. Renew it to create or open quizzes.", 403)
-
-
 @bp.post("/studio/quizzes")
 @staff_required
 def create_quiz():
-    _require_live_plan()
+    require_live_plan()
     quiz = Quiz(is_active=False, owner_id=g.teacher.id if g.teacher else None)
     _apply(quiz, body())
     if g.teacher:
@@ -300,7 +296,7 @@ def set_open(quiz_id):
     quiz = _get_quiz(quiz_id)
     opening = body().get("open") is True
     if opening:
-        _require_live_plan()
+        require_live_plan()
         if not quiz.questions:
             raise ApiError("Add a question before you open this quiz.")
         for n, q in enumerate(quiz.questions, 1):

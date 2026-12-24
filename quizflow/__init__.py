@@ -24,6 +24,8 @@ WEAK_PASSWORDS = {"admin", "admin123", "password", "changeme"}
 
 CSP = ("default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; "
        "form-action 'self'; frame-ancestors 'none'")
+# The PDF reader unpacks some scans with WebAssembly. Only the studio and the reader's own files may do that.
+PDF_CSP = CSP + "; script-src 'self' 'wasm-unsafe-eval'"
 
 # Pages hold nothing personal, so Vercel's CDN can keep them until the next deploy.
 CACHED_PAGES = {"home", "join_page", "quiz_page", "admin_page", "pricing_page", "privacy_page", "try_page", "pay_page",
@@ -98,12 +100,12 @@ def create_app(overrides=None):
     db.init_app(app)
     app.session_interface = Sessions()
 
-    from . import billing, promos, student, studio
+    from . import billing, pdf, promos, student, studio
     from .emails import routes as emails
-    for module in (student, studio, billing, promos, emails):
+    for module in (student, studio, billing, promos, pdf, emails):
         app.register_blueprint(module.bp)
     _register_guards(app)
-    _register_pages(app, billing, on_vercel)
+    _register_pages(app, billing, pdf, on_vercel)
     return app
 
 
@@ -126,7 +128,8 @@ def _register_guards(app):
 
     @app.after_request
     def headers(response):
-        response.headers["Content-Security-Policy"] = CSP
+        reads_pdf = request.endpoint == "admin_page" or request.path.startswith("/static/js/pdfjs/")
+        response.headers["Content-Security-Policy"] = PDF_CSP if reads_pdf else CSP
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
@@ -169,7 +172,7 @@ def _register_guards(app):
         return render_template("error.html", code=500), 500
 
 
-def _register_pages(app, billing, on_vercel):
+def _register_pages(app, billing, pdf, on_vercel):
     versions = {}
 
     @app.url_defaults
@@ -186,6 +189,7 @@ def _register_pages(app, billing, on_vercel):
     @app.context_processor
     def shared():
         return {"analytics": on_vercel, "support_email": os.getenv("SUPPORT_EMAIL", "").strip(),
+                "pdf": pdf.MAX_PAGES if pdf.enabled() else None,
                 "trial": billing.TRIAL if email_config.enabled("trials") else None}
 
     @app.get("/")
