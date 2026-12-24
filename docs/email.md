@@ -1,12 +1,13 @@
 # Email
 
-QuizFlow sends three kinds of email through [Resend](https://resend.com).
+QuizFlow sends four kinds of email through [Resend](https://resend.com).
 
 | Email | Sent when | Goes to | From | Template ID variable |
 | --- | --- | --- | --- | --- |
 | Student result | a quiz result is saved | the student | `results@mail.quizflow.buzz` | `RESEND_RESULTS_TEMPLATE_ID` |
 | Teacher report | a quiz result is saved | the teacher who owns the quiz | `reports@mail.quizflow.buzz` | `RESEND_REPORTS_TEMPLATE_ID` |
 | Payment confirmation | the admin, or the wallet's own SMS, confirms the payment | the teacher | `accounts@mail.quizflow.buzz` | `RESEND_ACCOUNTS_TEMPLATE_ID` |
+| Free trial password | someone asks for a free trial | that address | `accounts@mail.quizflow.buzz` | `RESEND_TRIALS_TEMPLATE_ID`, or nothing: the template's alias `quizflow-free-trial` is used |
 
 A quiz has one owner, so a report has one recipient. Quizzes made by the admin have no owner; their reports go to `ADMIN_EMAIL_RECIPIENT`, or nowhere if it is empty.
 
@@ -30,6 +31,8 @@ Nothing is sent twice: the table allows one row per event, a row is claimed befo
 
 **The first password:** when a payment opens a new account, the confirmation includes a temporary password. It works until the teacher changes it under **Account**, which is optional. Because the email shows a password, people with access to the Resend account can read it too. A password reset by the admin must still be changed at the next sign-in.
 
+**Free trials:** the password is never shown on the site, only emailed, so an account belongs to whoever owns the inbox. Each inbox gets one trial, and there are at most 40 a day, because Resend's free plan sends 100 emails a day.
+
 ## Set it up
 
 1. In Resend, open **Domains** and check that `mail.quizflow.buzz` is *Verified*. An inbox on its own does not allow sending.
@@ -37,7 +40,7 @@ Nothing is sent twice: the table allows one row per event, a row is claimed befo
 3. Create an API key with **Full access**, put it in your local `.env` as `RESEND_API_KEY`, then run:
 
    ```bash
-   python -m quizflow.emails publish          # creates and publishes the three templates, prints their IDs
+   python -m quizflow.emails publish          # creates and publishes the templates that are missing, prints their IDs
    python -m quizflow.emails test you@example.com
    ```
 4. Create a second key with **Sending access**, limited to `mail.quizflow.buzz`, for the live site.
@@ -49,6 +52,7 @@ Nothing is sent twice: the table allows one row per event, a row is claimed befo
 | `RESEND_API_KEY` | the sending key |
 | `RESEND_RESULTS_TEMPLATE_ID`, `RESEND_REPORTS_TEMPLATE_ID`, `RESEND_ACCOUNTS_TEMPLATE_ID` | printed by `publish`. Leave one empty to switch that email off |
 | `RESEND_WEBHOOK_SECRET` | from step 5, starts with `whsec_` |
+| `FREE_TRIAL` | optional. `false` closes free trials; otherwise they are open whenever `RESEND_API_KEY` is set |
 | `CRON_SECRET` | any long random text; lets Vercel run the daily job |
 | `SITE_URL` | optional, default `https://www.quizflow.buzz` |
 

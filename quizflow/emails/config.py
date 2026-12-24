@@ -14,6 +14,9 @@ KINDS = {
     "accounts": Kind("QuizFlow Accounts <accounts@mail.quizflow.buzz>", "RESEND_ACCOUNTS_TEMPLATE_ID",
                      "quizflow-payment-confirmation", "QuizFlow - Payment Confirmation",
                      "Payment confirmed: {{{PAYMENT_AMOUNT}}} for {{{SUBSCRIPTION_NAME}}}"),
+    "trials": Kind("QuizFlow Accounts <accounts@mail.quizflow.buzz>", "RESEND_TRIALS_TEMPLATE_ID",
+                   "quizflow-free-trial", "QuizFlow - Free Trial",
+                   "Your free QuizFlow quiz: sign in to start"),
 }
 
 
@@ -22,11 +25,19 @@ def api_key():
 
 
 def template_id(kind):
-    return os.getenv(KINDS[kind].template_env, "").strip()
+    given = os.getenv(KINDS[kind].template_env, "").strip()
+    # Resend also accepts the alias, so free trials need no setting of their own.
+    return given or (KINDS[kind].alias if kind == "trials" else "")
+
+
+def _on(name):
+    return os.getenv(name, "true").strip().lower() in ("", "1", "true", "yes")
 
 
 def enabled(kind):
-    """Leaving a template ID empty switches that kind of email off."""
+    """Leaving a template ID empty switches that kind of email off. FREE_TRIAL=false closes free trials."""
+    if kind == "trials" and not _on("FREE_TRIAL"):
+        return False
     if kind == "results" and os.getenv("SEND_STUDENT_EMAILS", "true").strip().lower() not in ("1", "true", "yes"):
         return False
     return bool(api_key() and template_id(kind))

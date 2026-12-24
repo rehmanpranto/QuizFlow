@@ -13,7 +13,7 @@ from . import mailer
 from .core import (ApiError, apply_totals, body, check_rate, client_key, email_field, grade, int_field, iso, ok,
                    read_link, record_rate, text_field)
 from .emails import config as email_config, reports, service as emails
-from .models import PHOTO_LIFE, Attempt, Quiz, Selfie, Submission, User, db, utcnow
+from .models import PHOTO_LIFE, Attempt, Quiz, Selfie, Submission, Teacher, User, db, utcnow
 
 bp = Blueprint("student", __name__, url_prefix="/api")
 
@@ -72,6 +72,8 @@ def join():
         # Knowing a classmate's email must not reveal their result.
         raise ApiError("This email address has already taken this quiz.", 409)
 
+    if not attempt:
+        _require_room(quiz)
     session.pop("student_id", None)
     session.update(student_id=user.id, quiz_id=quiz.id, student_name=name)
     return ok(next="quiz", quiz=_quiz_summary(quiz))
@@ -83,6 +85,14 @@ def _current():
     if not user or not quiz:
         raise ApiError("Enter your access code to open a quiz.", 401)
     return user, quiz, Attempt.query.filter_by(user_id=user.id, quiz_id=quiz.id).first()
+
+
+def _require_room(quiz):
+    """A free trial has a limit on students. Those who have already started are never turned away."""
+    owner = db.session.get(Teacher, quiz.owner_id) if quiz.owner_id else None
+    if owner and owner.student_limit and Attempt.query.filter_by(quiz_id=quiz.id).count() >= owner.student_limit:
+        raise ApiError(f"This quiz is full. It is on a free trial, which allows {owner.student_limit} students. "
+                       "Tell your teacher.", 409)
 
 
 def _needs_photo(user, quiz):
@@ -169,6 +179,7 @@ def start():
     if not attempt:
         if not quiz.is_active:
             raise ApiError("Your teacher has closed this quiz.", 409)
+        _require_room(quiz)
         now = utcnow()
         attempt = Attempt(user_id=user.id, quiz_id=quiz.id, started_at=now, answers={},
                           deadline=now + timedelta(minutes=quiz.minutes))

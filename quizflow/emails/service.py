@@ -20,9 +20,10 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from ..core import EMAIL_RE
 from ..models import EmailLog, Setting, db, utcnow
-from . import accounts, config, reports, results
+from . import accounts, config, reports, results, trials
 
-BUILDERS = {"results": results.build, "reports": reports.build, "accounts": accounts.build}
+BUILDERS = {"results": results.build, "reports": reports.build, "accounts": accounts.build,
+            "trials": trials.build}
 
 RETRY_MINUTES = (1, 5, 30, 120, 360)  # then it is marked as failed
 GIVE_UP = timedelta(days=3)

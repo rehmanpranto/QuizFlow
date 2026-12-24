@@ -41,6 +41,7 @@ class Teacher(db.Model):
     plan = db.Column(db.String(50), nullable=False)
     quiz_limit = db.Column(db.Integer, nullable=False)
     quizzes_used = db.Column(db.Integer, nullable=False, default=0)
+    student_limit = db.Column(db.Integer)  # students for each quiz; only a free trial has a limit
     expires_at = db.Column(db.DateTime, nullable=False)
     created_at = db.Column(db.DateTime, default=utcnow)
 
@@ -176,6 +177,17 @@ class Submission(db.Model):
     @property
     def marks(self):
         return self.score - (self.deducted or 0)
+
+
+class Trial(db.Model):
+    """One free trial. Kept after the account is paid for, so nobody gets a second one."""
+    __tablename__ = "trials"
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(120), nullable=False)
+    # The inbox behind the address: a.b+c@gmail.com and ab@gmail.com are the same one.
+    inbox = db.Column(db.String(120), unique=True, nullable=False)
+    salt = db.Column(db.String(40), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
 
 
 class PaymentRequest(db.Model):

@@ -16,7 +16,7 @@ from . import mailer, wallet_sms
 from .core import (ApiError, admin_required, body, check_rate, client_key, email_field, iso, ok, record_rate,
                    text_field)
 from .emails import config as email_config, service as emails
-from .models import PaymentRequest, Setting, Teacher, WalletReceipt, db, utcnow
+from .models import PaymentRequest, Setting, Teacher, Trial, WalletReceipt, db, utcnow
 from .studio import HASH
 
 bp = Blueprint("billing", __name__, url_prefix="/api")
@@ -29,6 +29,8 @@ PLANS = {
     "Standard": {"price": 1000, "quizzes": 15},
     "Premium": {"price": 1500, "quizzes": 20},
 }
+TRIAL = {"name": "Free trial", "quizzes": 1, "students": 30, "days": 30}
+TRIALS_PER_DAY = 40  # each one costs an email, and Resend's free plan sends 100 a day
 WALLETS = {"BKASH": "bKash", "NAGAD": "Nagad", "UPAY": "Upay"}
 DEFAULT_NUMBER = "01759954385"
 NOT_FOUND = "We could not find this transaction in our account."
@@ -45,11 +47,62 @@ def _hash(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def first_password(payment):
-    """The first password for an account, derived so that it never has to be stored."""
-    digest = hmac.new(current_app.secret_key.encode(), f"first-password:{payment.id}:{payment.token_hash}".encode(),
-                      hashlib.sha256).digest()
+def _derive(text):
+    """A password that can be worked out again, so that it never has to be stored."""
+    digest = hmac.new(current_app.secret_key.encode(), text.encode(), hashlib.sha256).digest()
     return base64.b32encode(digest).decode()[:14].lower()
+
+
+def first_password(payment):
+    return _derive(f"first-password:{payment.id}:{payment.token_hash}")
+
+
+def trial_password(trial):
+    return _derive(f"trial-password:{trial.id}:{trial.salt}")
+
+
+def _inbox(email):
+    name, domain = email.lower().rsplit("@", 1)
+    name = name.split("+")[0] or name
+    if domain in ("gmail.com", "googlemail.com"):
+        name, domain = name.replace(".", ""), "gmail.com"
+    return f"{name}@{domain}"
+
+
+@bp.post("/trial")
+def start_trial():
+    """Opens a free account. The password goes only to the inbox, which proves that the address is theirs.
+
+    The answer is always the same, so it does not reveal who already has an account.
+    """
+    if not email_config.enabled("trials"):
+        raise ApiError("Free trials are closed at the moment.", 403)
+    data = body()
+    email, name = email_field(data), text_field(data, "name", "Your name", 100)
+    key = client_key("trial")
+    check_rate(key, 8, 60)
+    record_rate(key)
+    now = utcnow()
+    if Trial.query.filter(Trial.created_at > now - timedelta(days=1)).count() >= TRIALS_PER_DAY:
+        raise ApiError("Today's free trials have all been taken. Try again tomorrow.", 429)
+    trial = Trial(email=email, inbox=_inbox(email), salt=secrets.token_hex(16))
+    known = Teacher.query.filter_by(email=email).first() or Trial.query.filter_by(inbox=trial.inbox).first()
+    if known:
+        generate_password_hash("nobody", method=HASH)  # takes as long as a new account
+        return ok()
+    try:
+        db.session.add(trial)
+        db.session.flush()
+        db.session.add(Teacher(
+            email=email, name=name, password_hash=generate_password_hash(trial_password(trial), method=HASH),
+            plan=TRIAL["name"], quiz_limit=TRIAL["quizzes"], student_limit=TRIAL["students"],
+            expires_at=now + timedelta(days=TRIAL["days"])))
+        db.session.flush()
+        emails.enqueue("trials", trial.id, email)
+        db.session.commit()
+    except IntegrityError:  # sent twice at the same moment
+        db.session.rollback()
+    return ok()
 
 
 @bp.post("/payments")
@@ -150,8 +203,9 @@ def _activate(payment_id, reason=None):
     password = None
     now = utcnow()
     if teacher:  # renewal: keep unused days, start a fresh quiz allowance
-        teacher.expires_at = max(teacher.expires_at, now) + timedelta(days=PLAN_DAYS)
-        teacher.is_active = True
+        unused = now if teacher.student_limit else max(teacher.expires_at, now)  # free days are not carried over
+        teacher.expires_at = unused + timedelta(days=PLAN_DAYS)
+        teacher.is_active, teacher.student_limit = True, None
     else:
         password = first_password(payment)
         teacher = Teacher(email=payment.email, password_hash=generate_password_hash(password, method=HASH),

@@ -32,7 +32,7 @@ def _me():
     t = g.teacher
     return {"role": "teacher", "name": t.email, "displayName": t.name or "", "firstPassword": t.has_first_password,
             "mustChangePassword": t.must_change_password and not t.has_first_password,
-            "plan": {"name": t.plan, "limit": t.quiz_limit, "used": t.quizzes_used,
+            "plan": {"name": t.plan, "limit": t.quiz_limit, "used": t.quizzes_used, "students": t.student_limit,
                      "expiresAt": iso(t.expires_at), "expired": t.expires_at < utcnow()}}
 
 

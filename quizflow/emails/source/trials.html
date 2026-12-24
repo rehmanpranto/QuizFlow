@@ -1,0 +1,20 @@
+[% extends "layout.html" %]
+[% set marks = 6 %]
+[% block preview %]Your password is inside. One quiz, up to {{{STUDENT_LIMIT}}} students, free.[% endblock %]
+[% block body %]
+<p style="margin:0 0 6px;">Hello {{{TEACHER_NAME}}},</p>
+<h1 style="margin:0 0 20px;font-size:22px;line-height:29px;font-weight:700;letter-spacing:-.2px;">Your free quiz is ready to write</h1>
+[% call sheet() %]
+<div class="score" style="font-size:44px;line-height:52px;font-weight:800;letter-spacing:-1px;color:#25282e;">1 quiz</div>
+<div style="font-size:16px;line-height:24px;font-weight:600;">Up to {{{STUDENT_LIMIT}}} students, until {{{TRIAL_END}}}</div>
+[% endcall %]
+[[ heading("Sign in") ]]
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+[[ row("Email", "{{{ACCOUNT_EMAIL}}}") ]][[ row("Temporary password", "{{{SIGN_IN_PASSWORD}}}") ]]
+</table>
+[[ button("{{{DASHBOARD_URL}}}", "Sign in and write a quiz") ]]
+[[ heading("Three steps") ]]
+<p style="margin:0;">1. Choose New quiz, then Paste questions, and paste them from Word.<br>2. Save it, open it, and put the code on the board.<br>3. Watch the results arrive, then print the merit list.</p>
+<p style="margin:20px 0 0;font-size:14px;line-height:21px;color:#5b606b;">Keep this email private, because it shows your password. You can change the password at any time under Account.</p>
+[% endblock %]
+[% block reason %]You got this email because someone asked for a free QuizFlow trial with this address. If that was not you, ignore it: nobody can sign in without this email.[% endblock %]

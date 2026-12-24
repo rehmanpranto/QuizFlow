@@ -31,7 +31,7 @@ def db_url(tmp_path):
 def app(db_url, monkeypatch):
     # Emptied, not removed: removing them would let the real values in .env back in, and tests would send real email.
     for name in ("MAIL_SERVER", "RESEND_API_KEY", "RESEND_WEBHOOK_SECRET", "RESEND_RESULTS_TEMPLATE_ID",
-                 "RESEND_REPORTS_TEMPLATE_ID", "RESEND_ACCOUNTS_TEMPLATE_ID", "ADMIN_EMAIL_RECIPIENT", "SITE_URL",
+                 "RESEND_REPORTS_TEMPLATE_ID", "RESEND_ACCOUNTS_TEMPLATE_ID", "RESEND_TRIALS_TEMPLATE_ID", "FREE_TRIAL", "ADMIN_EMAIL_RECIPIENT", "SITE_URL",
                  "CRON_SECRET"):
         monkeypatch.setenv(name, "")
     # The real setting takes half a second per password, by design. Tests hash hundreds of them.

@@ -97,12 +97,13 @@ async function showQuizzes() {
   me = fresh.me;
   const plan = me.plan;
   const blocked = plan && (plan.expired || plan.used >= plan.limit);
-  const newButton = () => (blocked ? el("a", { className: "btn", href: "/pricing" }, plan.expired ? "Renew your plan" : "Get more quizzes") : el("a", { className: "btn", href: "#edit/new" }, "New quiz"));
+  const newButton = () => (blocked ? el("a", { className: "btn", href: "/pricing" }, plan.students ? "Choose a plan" : plan.expired ? "Renew your plan" : "Get more quizzes") : el("a", { className: "btn", href: "#edit/new" }, "New quiz"));
   frame("quizzes",
     el("div", { className: "row between" }, el("h1", {}, "Quizzes"), newButton()),
     me.firstPassword && el("p", { className: "notice" }, "You are using your temporary password. You can ", el("a", { href: "#account" }, "choose your own"), " whenever you like."),
     plan && el("p", { className: plan.expired ? "notice" : "muted" }, plan.expired
-      ? `Your ${plan.name} plan ended on ${formatDate(plan.expiresAt)}. Renew it to create or open quizzes.`
+      ? plan.students ? `Your free trial ended on ${formatDate(plan.expiresAt)}. Choose a plan to create or open quizzes. Your quiz and its results are still here.` : `Your ${plan.name} plan ended on ${formatDate(plan.expiresAt)}. Renew it to create or open quizzes.`
+      : plan.students ? `Free trial: ${plan.used} of ${plan.limit} quiz created, for up to ${plan.students} students. It runs until ${formatDate(plan.expiresAt)}.`
       : `${plan.name} plan: ${plan.used} of ${plan.limit} quizzes created. It runs until ${formatDate(plan.expiresAt)}.`),
     quizzes.length ? table(["Quiz", "Code", "Status", "Results", ""], quizzes.map((q) => [
       el("div", {}, el("strong", {}, q.title), el("div", { className: "muted small" }, `${plural(q.questionCount, "question")}, ${plural(q.minutes, "minute")}`)),
@@ -416,7 +417,7 @@ async function showTeachers() {
 
 async function showEmails() {
   const { emails } = await api("/studio/emails");
-  const type = { results: "Student result", reports: "Teacher report", accounts: "Payment confirmation" };
+  const type = { results: "Student result", reports: "Teacher report", accounts: "Payment confirmation", trials: "Free trial password" };
   const status = { pending: "Waiting", accepted: "Accepted by Resend", sent: "Sent", delivered: "Delivered", bounced: "Bounced", failed: "Failed" };
   frame("emails", el("div", { className: "stack" }, el("h1", {}, "Emails"),
     el("p", { className: "muted" }, "Only “Delivered” means that the email reached the inbox provider. Waiting emails are tried again automatically.")),
@@ -427,7 +428,7 @@ async function showEmails() {
         if (!await confirmDialog("Send this email again?", `${m.recipient} may get it twice if the first one did arrive.`, "Send again")) return;
         await busy(e.target, async () => { await api(`/studio/emails/${m.id}/retry`, { method: "POST" }); await showEmails(); });
       } }, "Send again")]))
-      : emptyPanel("No emails yet", "Quiz results, teacher reports and payment confirmations are listed here."));
+      : emptyPanel("No emails yet", "Quiz results, teacher reports, payment confirmations and free trials are listed here."));
 }
 
 function showName() {

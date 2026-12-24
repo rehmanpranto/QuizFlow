@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Try one quiz free | QuizFlow{% endblock %}
+{% block main %}
+<div class="wrap narrow band"><form class="sheet timing stack" id="try" novalidate>
+  <h1>Try one quiz free</h1>
+  <p>One quiz for up to {{ trial.students }} students, with every feature. You have {{ trial.days }} days, and you do not pay anything.</p>
+  <label class="field"><span>Your name</span><input name="fullname" maxlength="100" autocomplete="name" required></label>
+  <label class="field"><span>Email address</span><input name="email" type="email" maxlength="120" autocomplete="email" required><small>We send your password here, so check the spelling.</small></label>
+  <p class="error" role="alert"></p>
+  <button class="btn full">Email me a password</button>
+  <p class="muted small">Already have an account? <a href="/admin">Sign in</a>. See <a href="/privacy">what we keep</a>.</p>
+</form></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/try.js') }}" defer></script>{% endblock %}

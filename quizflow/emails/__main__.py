@@ -2,10 +2,10 @@
 
 python -m quizflow.emails preview FOLDER    write the starting designs as web pages, with sample data
 python -m quizflow.emails publish           create and publish the templates that are not in Resend yet
-python -m quizflow.emails publish --replace [results|reports|accounts]
+python -m quizflow.emails publish --replace [results|reports|accounts|trials]
                                             overwrite all or one, including changes made in the Resend dashboard
 python -m quizflow.emails check             is the domain verified, and are the templates published?
-python -m quizflow.emails test ADDRESS      send all three with sample data
+python -m quizflow.emails test ADDRESS      send one of each with sample data
 """
 import os
 import sys
@@ -14,9 +14,10 @@ import time
 from dotenv import load_dotenv
 from jinja2 import Environment, FileSystemLoader
 
-from . import accounts, config, reports, results
+from . import accounts, config, reports, results, trials
 
-VARIABLES = {"results": results.VARIABLES, "reports": reports.VARIABLES, "accounts": accounts.VARIABLES}
+VARIABLES = {"results": results.VARIABLES, "reports": reports.VARIABLES, "accounts": accounts.VARIABLES,
+             "trials": trials.VARIABLES}
 DOMAIN = "mail.quizflow.buzz"
 
 
