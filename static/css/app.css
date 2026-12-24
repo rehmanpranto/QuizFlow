@@ -345,7 +345,7 @@ dialog::backdrop { background: rgb(37 40 46 / .5); }
   *:not(#film.playing *), *:not(#film.playing *)::before, *:not(#film.playing *)::after { animation: none !important; }
 }
 @media print {
-  .site-head, .site-foot, .no-print, #toast { display: none !important; }
+  .site-head, .site-foot, .no-print, #toast, .side { display: none !important; }
   body { background: #fff; } .sheet { border: 0; padding: 0; } .timing::before { display: none; }
   .marked li { break-inside: avoid; } * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
@@ -364,3 +364,13 @@ dialog::backdrop { background: rgb(37 40 46 / .5); }
 .empty-photo { width: 15rem; height: 11.25rem; display: grid; place-items: center; color: var(--muted); }
 .who { display: flex; gap: .75rem; align-items: center; }
 figure { margin: 0; } figcaption { margin-top: .35rem; }
+
+/* Class report */
+.went { display: grid; gap: 1.25rem; list-style: none; }
+.meter { height: .6rem; margin-block: .5rem .35rem; border-radius: 1rem; background: var(--rose-tint); border: 1px solid var(--rose-line); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--ink); }
+@media print { .studio { display: block; } .went li { break-inside: avoid; } }
+.placed { display: flex; gap: 1rem; align-items: center; }
+.placed > strong { min-width: 1.75rem; font-size: 1.25rem; }
+td > .row { gap: .4rem; }
+td > .row .btn.small { padding-inline: .6rem; }

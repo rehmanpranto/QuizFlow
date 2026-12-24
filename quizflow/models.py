@@ -61,6 +61,8 @@ class Quiz(db.Model):
     pass_mark = db.Column(db.Integer)
     show_answers = db.Column(db.Boolean)
     ask_photo = db.Column(db.Boolean)  # students take a selfie before they start
+    shuffle = db.Column(db.Boolean)  # every student gets their own order
+    wrong_penalty = db.Column(db.Float)  # marks lost for each wrong multiple-choice answer
     is_active = db.Column(db.Boolean, default=False)
     quiz_access_code = db.Column(db.String(20), unique=True)
     owner_id = db.Column(db.Integer, index=True)  # teacher_accounts.id; NULL = admin
@@ -137,6 +139,8 @@ class Attempt(db.Model):
     deadline = db.Column(db.DateTime, nullable=False)
     answers = db.Column(db.JSON, nullable=False, default=dict)
     submitted_at = db.Column(db.DateTime)
+    away_count = db.Column(db.Integer)  # times the student left the quiz page
+    away_seconds = db.Column(db.Integer)
 
 
 class Selfie(db.Model):
@@ -156,7 +160,8 @@ class Submission(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
     quiz_id = db.Column(db.Integer, index=True)
     quiz_title = db.Column(db.String(200))
-    score = db.Column(db.Integer, nullable=False)
+    score = db.Column(db.Integer, nullable=False)  # correct answers
+    deducted = db.Column(db.Float)  # marks lost to wrong answers
     total_questions = db.Column(db.Integer, nullable=False)
     percentage = db.Column(db.Float, nullable=False)
     pending_review = db.Column(db.Integer, default=0)
@@ -167,6 +172,10 @@ class Submission(db.Model):
     quiz_start_time = db.Column(db.DateTime)
     quiz_duration_seconds = db.Column(db.Integer)
     user = db.relationship("User")
+
+    @property
+    def marks(self):
+        return self.score - (self.deducted or 0)
 
 
 class PaymentRequest(db.Model):

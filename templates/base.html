@@ -27,7 +27,7 @@
 {% block footer %}
 <footer class="site-foot"><div class="wrap row between">
   <span>QuizFlow</span>
-  <span class="row"><a href="/pricing">Plans</a><a href="/admin">Teacher sign-in</a></span>
+  <span class="row"><a href="/pricing">Plans</a><a href="/privacy">Privacy</a><a href="/admin">Teacher sign-in</a>{% if support_email %}<a href="mailto:{{ support_email }}">Contact</a>{% endif %}</span>
 </div></footer>
 {% endblock %}
 <div id="toast" role="status" aria-live="polite"></div>

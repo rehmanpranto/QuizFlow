@@ -1,6 +1,7 @@
 """Student API: join with a code, sit the quiz, see the result."""
 import base64
 import binascii
+import random
 import uuid
 from datetime import timedelta
 
@@ -9,8 +10,8 @@ from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 
 from . import mailer
-from .core import (ApiError, apply_totals, body, check_rate, client_key, email_field, grade, iso, ok, read_link,
-                   record_rate, text_field)
+from .core import (ApiError, apply_totals, body, check_rate, client_key, email_field, grade, int_field, iso, ok,
+                   read_link, record_rate, text_field)
 from .emails import config as email_config, reports, service as emails
 from .models import PHOTO_LIFE, Attempt, Quiz, Selfie, Submission, User, db, utcnow
 
@@ -33,7 +34,8 @@ def _submission_for(user_id, quiz_id):
 
 def _quiz_summary(quiz):
     return {"title": quiz.title, "description": quiz.description or "", "minutes": quiz.minutes,
-            "questionCount": len(quiz.questions), "passMark": quiz.pass_percent}
+            "questionCount": len(quiz.questions), "passMark": quiz.pass_percent,
+            "penalty": quiz.wrong_penalty or 0}
 
 
 @bp.post("/join")
@@ -123,16 +125,23 @@ def selfie():
 
 
 def _paper(quiz, attempt):
+    questions, order = list(quiz.questions), None
+    if quiz.shuffle:
+        # Seeded by the attempt, so a reload shows the same order. Answers are still saved by the original position.
+        own = random.Random(f"quizflow-{attempt.id}")
+        own.shuffle(questions)
+        order = {q.id: own.sample(range(len(q.choices)), len(q.choices)) for q in questions if not q.is_written}
     return {
         "quiz": _quiz_summary(quiz),
+        "attempt": attempt.id,
         "secondsLeft": max(0, int((attempt.deadline - utcnow()).total_seconds())),
         "answers": attempt.answers or {},
         # The correct answer is deliberately absent.
         "questions": [{
             "id": q.id, "text": q.question_text, "type": "written" if q.is_written else "multiple_choice",
-            "options": [] if q.is_written else q.choices,
+            "options": [] if q.is_written else q.choices, "order": order.get(q.id) if order else None,
             "maxWords": q.options.get("maxWords") if q.is_written and isinstance(q.options, dict) else None,
-        } for q in quiz.questions],
+        } for q in questions],
     }
 
 
@@ -199,6 +208,20 @@ def save_answers():
     return ok(secondsLeft=max(0, int((attempt.deadline - utcnow()).total_seconds())))
 
 
+@bp.post("/quiz/away")
+def away():
+    """The page reports how long it was hidden: another tab, another app or a locked phone."""
+    _, _, attempt = _current()
+    seconds = int_field(body(), "seconds", "Seconds", 1, 86400, None)
+    if attempt and not attempt.submitted_at:
+        seconds = min(seconds, max(1, int((utcnow() - attempt.started_at).total_seconds())))
+        db.session.execute(update(Attempt).where(Attempt.id == attempt.id).values(
+            away_count=func.coalesce(Attempt.away_count, 0) + 1,
+            away_seconds=func.coalesce(Attempt.away_seconds, 0) + seconds))
+        db.session.commit()
+    return ok()
+
+
 @bp.post("/quiz/submit")
 def submit():
     user, quiz, attempt = _current()
@@ -234,7 +257,7 @@ def _finish(attempt, answers=None):
         access_code=quiz.quiz_access_code, submitted_at=attempt.submitted_at,
         quiz_start_time=attempt.started_at,
         quiz_duration_seconds=int((attempt.submitted_at - attempt.started_at).total_seconds()))
-    apply_totals(submission, grade(quiz, attempt.answers or {}))
+    apply_totals(submission, grade(quiz, attempt.answers or {}), quiz.wrong_penalty or 0)
     db.session.add(submission)
     db.session.flush()
     # Saved together with the result and sent afterwards, so email cannot hold up or undo a submission.
@@ -252,7 +275,7 @@ def _send_result_email(submission, quiz):
     if not mailer.student_emails_enabled():
         return
     lines = [f"Hi {submission.user.name},", "", f'Your answers for "{quiz.title}" are in.',
-             f"Score: {submission.score} out of {submission.total_questions} ({submission.percentage:g}%)"]
+             f"Score: {submission.marks:g} out of {submission.total_questions} ({submission.percentage:g}%)"]
     if submission.pending_review:
         lines.append(f"{submission.pending_review} written answer(s) still need to be marked, "
                      "so this score may go up.")
@@ -283,7 +306,7 @@ def _result(submission, quiz, name=None):
         details.append(row)
     return {
         "student": name or session.get("student_name") or submission.user.name,
-        "quizTitle": submission.quiz_title or quiz.title, "score": submission.score,
+        "quizTitle": submission.quiz_title or quiz.title, "score": submission.marks,
         "total": submission.total_questions, "percentage": submission.percentage,
         "pending": submission.pending_review or 0, "passMark": quiz.pass_percent,
         "seconds": submission.quiz_duration_seconds, "submittedAt": iso(submission.submitted_at),

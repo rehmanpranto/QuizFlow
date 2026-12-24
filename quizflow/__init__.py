@@ -25,7 +25,7 @@ CSP = ("default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-
        "form-action 'self'; frame-ancestors 'none'")
 
 # Pages hold nothing personal, so Vercel's CDN can keep them until the next deploy.
-CACHED_PAGES = {"home", "join_page", "quiz_page", "admin_page", "pricing_page", "pay_page", "pay_status_page",
+CACHED_PAGES = {"home", "join_page", "quiz_page", "admin_page", "pricing_page", "privacy_page", "pay_page", "pay_status_page",
                 "result_page"}
 # Called by other services, which prove who they are with a key or a signature instead.
 OWN_KEY = {"/api/sms", "/api/webhooks/resend"}
@@ -184,7 +184,7 @@ def _register_pages(app, billing, on_vercel):
 
     @app.context_processor
     def shared():
-        return {"analytics": on_vercel}
+        return {"analytics": on_vercel, "support_email": os.getenv("SUPPORT_EMAIL", "").strip()}
 
     @app.get("/")
     def home():
@@ -209,6 +209,10 @@ def _register_pages(app, billing, on_vercel):
     @app.get("/pricing")
     def pricing_page():
         return render_template("pricing.html", plans=billing.PLANS, days=billing.PLAN_DAYS)
+
+    @app.get("/privacy")
+    def privacy_page():
+        return render_template("privacy.html")
 
     @app.get("/pay")
     def pay_page():

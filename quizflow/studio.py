@@ -7,7 +7,7 @@ import os
 from flask import Blueprint, Response, g, session
 from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import contains_eager, defer
+from sqlalchemy.orm import contains_eager, defer, joinedload
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .core import (ApiError, apply_totals, body, check_rate, client_key, int_field, iso, load_staff, new_code,
@@ -15,6 +15,7 @@ from .core import (ApiError, apply_totals, body, check_rate, client_key, int_fie
 from .models import (PHOTO_LIFE, Attempt, PaymentRequest, Question, Quiz, Selfie, Submission, Teacher, db,
                      utcnow)
 
+PENALTIES = (0, 0.25, 0.5, 1)  # marks lost for a wrong answer
 bp = Blueprint("studio", __name__, url_prefix="/api")
 
 # pbkdf2 rather than scrypt, which some Python builds lack.
@@ -145,7 +146,7 @@ def list_quizzes():
 def _full(quiz):
     data = _quiz_row(quiz, len(quiz.questions))
     data.update(description=quiz.description or "", passMark=quiz.pass_percent, showAnswers=quiz.reveals_answers,
-                askPhoto=quiz.ask_photo is True)
+                askPhoto=quiz.ask_photo is True, shuffle=quiz.shuffle is True, penalty=quiz.wrong_penalty or 0)
     data["questions"] = [{
         "id": q.id, "text": q.question_text, "type": "written" if q.is_written else "multiple_choice",
         "options": [] if q.is_written else q.choices, "correct": None if q.is_written else q.correct_index,
@@ -169,6 +170,10 @@ def _apply(quiz, data):
     quiz.pass_mark = int_field(data, "passMark", "Pass mark", 0, 100, 50)
     quiz.show_answers = data.get("showAnswers") is not False
     quiz.ask_photo = data.get("askPhoto") is True
+    quiz.shuffle = data.get("shuffle") is True
+    quiz.wrong_penalty = data.get("penalty") or 0
+    if quiz.wrong_penalty not in PENALTIES:
+        raise ApiError("Choose how many marks a wrong answer loses.")
     code = text_field(data, "code", "Access code", 20, required=False).upper() or new_code()
     if not code.isalnum() or not code.isascii() or len(code) < 4:
         raise ApiError("Use 4 to 20 letters and numbers for the access code.")
@@ -308,6 +313,15 @@ def _titles(rows):
     return {q.id: q.title for q in Quiz.query.filter(Quiz.id.in_(missing))} if missing else {}
 
 
+def _away(quiz_ids, user_id=None):
+    """How often each (student, quiz) left the page while the clock ran."""
+    query = db.session.query(Attempt.user_id, Attempt.quiz_id, Attempt.away_count, Attempt.away_seconds).filter(
+        Attempt.quiz_id.in_(quiz_ids), Attempt.away_count > 0)
+    if user_id:
+        query = query.filter(Attempt.user_id == user_id)
+    return {(student, quiz): {"times": times, "seconds": seconds} for student, quiz, times, seconds in query}
+
+
 def _photos(quiz_ids, user_id=None):
     """Photos by (student, quiz), oldest first, without loading the pictures themselves."""
     query = db.session.query(Selfie.id, Selfie.user_id, Selfie.quiz_id, Selfie.created_at, Selfie.image.isnot(None)).filter(
@@ -325,12 +339,14 @@ def _photos(quiz_ids, user_id=None):
 def results():
     rows = _my_submissions().options(defer(Submission.detailed_results)).order_by(
         Submission.submitted_at.desc()).limit(500).all()
-    titles, photos = _titles(rows), _photos({s.quiz_id for s in rows if s.quiz_id})
+    ids = {s.quiz_id for s in rows if s.quiz_id}
+    titles, photos, left = _titles(rows), _photos(ids), _away(ids)
     return ok(results=[{
         "id": s.id, "student": s.user.name, "email": s.user.email, "quizId": s.quiz_id,
-        "quiz": s.quiz_title or titles.get(s.quiz_id, "Deleted quiz"), "score": float(s.score),
+        "quiz": s.quiz_title or titles.get(s.quiz_id, "Deleted quiz"), "score": s.marks,
         "total": s.total_questions, "percentage": s.percentage, "pending": s.pending_review or 0,
-        "photos": photos.get((s.user_id, s.quiz_id), []), "submittedAt": iso(s.submitted_at)} for s in rows])
+        "photos": photos.get((s.user_id, s.quiz_id), []), "away": left.get((s.user_id, s.quiz_id)),
+        "submittedAt": iso(s.submitted_at)} for s in rows])
 
 
 def _get_submission(submission_id):
@@ -340,13 +356,40 @@ def _get_submission(submission_id):
     return submission
 
 
+@bp.get("/studio/quizzes/<int:quiz_id>/report")
+@staff_required
+def quiz_report(quiz_id):
+    """The whole class at once: a merit list, and how each question went."""
+    quiz = _get_quiz(quiz_id)
+    rows = Submission.query.options(joinedload(Submission.user)).filter_by(quiz_id=quiz.id).all()
+    rows.sort(key=lambda s: (-s.marks, s.quiz_duration_seconds or 0, s.id))
+    questions, students, place = {}, [], 0
+    for n, s in enumerate(rows, 1):
+        same = n > 1 and (s.marks, s.quiz_duration_seconds) == (rows[n - 2].marks, rows[n - 2].quiz_duration_seconds)
+        place = place if same else n
+        students.append({"id": s.id, "place": place, "student": s.user.name, "email": s.user.email, "score": s.marks,
+                         "total": s.total_questions, "percentage": s.percentage, "seconds": s.quiz_duration_seconds,
+                         "pending": s.pending_review or 0})
+        for d in s.detailed_results or []:
+            q = questions.setdefault(d.get("id") or d.get("question_text"), {
+                "text": d.get("question_text"), "right": 0, "wrong": 0, "blank": 0, "pending": 0})
+            q["blank" if d.get("answered") is False else "pending" if d.get("is_correct") is None
+              else "right" if d["is_correct"] else "wrong"] += 1
+    count = len(rows)
+    return ok(quiz={"id": quiz.id, "title": quiz.title, "passMark": quiz.pass_percent}, count=count,
+              average=round(sum(s.percentage for s in rows) / count, 1) if count else 0,
+              passed=sum(s.percentage >= quiz.pass_percent for s in rows), pending=sum(s["pending"] for s in students),
+              students=students, questions=list(questions.values()))
+
+
 @bp.get("/studio/results/<int:submission_id>")
 @staff_required
 def result_detail(submission_id):
     s = _get_submission(submission_id)
-    return ok(result={"id": s.id, "student": s.user.name, "email": s.user.email, "score": s.score,
+    return ok(result={"id": s.id, "student": s.user.name, "email": s.user.email, "score": s.marks,
                       "total": s.total_questions, "percentage": s.percentage,
                       "pending": s.pending_review or 0, "details": s.detailed_results or [],
+                      "away": _away([s.quiz_id], s.user_id).get((s.user_id, s.quiz_id)),
                       "photos": _photos([s.quiz_id], s.user_id).get((s.user_id, s.quiz_id), [])})
 
 
@@ -377,11 +420,13 @@ def mark(submission_id):
     details[index]["is_correct"] = data["correct"]
     apply_totals(s, details)
     db.session.commit()
-    return ok(score=s.score, percentage=s.percentage, pending=s.pending_review)
+    return ok(score=s.marks, percentage=s.percentage, pending=s.pending_review)
 
 
 def _csv_safe(value):
     """Stops a spreadsheet from running a student's name as a formula."""
+    if isinstance(value, (int, float)):
+        return f"{value:g}" if isinstance(value, float) else value
     value = "" if value is None else str(value)
     return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
 
@@ -391,16 +436,16 @@ def _csv_safe(value):
 def results_csv():
     rows = _my_submissions().options(defer(Submission.detailed_results)).order_by(
         Submission.submitted_at.desc()).all()
-    titles = _titles(rows)
+    titles, left = _titles(rows), _away({s.quiz_id for s in rows if s.quiz_id})
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(["Student", "Email", "Quiz", "Score", "Questions", "Percentage", "Awaiting marking",
-                     "Seconds taken", "Submitted (UTC)", "Reference"])
+                     "Seconds taken", "Submitted (UTC)", "Reference", "Times left page"])
     for s in rows:
         writer.writerow([_csv_safe(v) for v in (
-            s.user.name, s.user.email, s.quiz_title or titles.get(s.quiz_id, "Deleted quiz"), s.score,
+            s.user.name, s.user.email, s.quiz_title or titles.get(s.quiz_id, "Deleted quiz"), s.marks,
             s.total_questions, s.percentage, s.pending_review or 0, s.quiz_duration_seconds,
-            iso(s.submitted_at), s.submission_id)])
+            iso(s.submitted_at), s.submission_id, left.get((s.user_id, s.quiz_id), {}).get("times", 0))])
     # The BOM makes Excel read Bangla names correctly.
     return Response("\ufeff" + out.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=quizflow-results.csv"})

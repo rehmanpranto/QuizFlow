@@ -7,7 +7,7 @@ Python (Flask) and PostgreSQL, with plain HTML, CSS and JavaScript. No build ste
 ## What it does
 
 - **Students** join with a code. Answers save as they work, the clock runs on the server, and each email address gets one attempt per quiz. Results can be printed or saved as a PDF.
-- **Teachers** write multiple-choice and written questions, open and close quizzes, mark written answers and download results as a CSV. They can ask for a selfie before a quiz starts, and see it next to the result. They see only their own quizzes, and their plan limits how many they can create.
+- **Teachers** write multiple-choice and written questions, open and close quizzes, mark written answers and download results as a CSV. They can paste questions from Word in English or Bangla, copy a quiz, take marks off for wrong answers, and shuffle the order for each student. They can ask for a selfie before a quiz starts, and see it next to the result, along with how often the student left the page. Each quiz has a merit list and a report on every question. They see only their own quizzes, and their plan limits how many they can create.
 - **The admin** sees every quiz and result, checks bKash, Nagad and Upay payments, and manages teacher accounts. Approving a payment creates or renews the teacher's account and shows them their login details straight away.
 
 ## Run it locally
@@ -65,6 +65,7 @@ TEST_DATABASE_URL=postgresql://localhost/quizflow_test pytest   # wipes that dat
 
 ## Known limits
 
+- Leaving the page is reported by the student's own browser. It shows another tab, another app or a locked phone, but not a second device or a split screen.
 - Student email addresses are not verified, so someone who knows the code can sit a quiz under another person's address. Selfies help a teacher notice this, but nothing compares faces: the teacher has to look. A result opens only in the browser that took the quiz, or through the private link emailed to that address, which works for 90 days.
 - Selfies are stored in the database (about 30 KB each), only for quizzes that ask for them. They stop being shown after 30 days and are deleted by the daily `/api/emails/cron` job, which needs `CRON_SECRET`, or when the next selfie is taken.
 - There is no bKash, Nagad or Upay API integration. Payments are checked by hand, or from the SMS on the admin's phone (below).

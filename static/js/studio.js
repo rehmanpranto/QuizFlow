@@ -44,7 +44,7 @@ function field(label, props, hint) {
 
 // --- Navigation
 
-const VIEWS = { quizzes: showQuizzes, edit: showEditor, results: showResults, result: showResult, payments: showPayments, phone: showPhone, teachers: showTeachers, emails: showEmails, account: () => showPassword(false) };
+const VIEWS = { quizzes: showQuizzes, edit: showEditor, results: showResults, result: showResult, report: showReport, payments: showPayments, phone: showPhone, teachers: showTeachers, emails: showEmails, account: () => showPassword(false) };
 
 function frame(active, ...content) {
   const links = [["quizzes", "Quizzes"], ["results", "Results"],
@@ -116,6 +116,7 @@ async function showQuizzes() {
           await showQuizzes();
         }) }, q.open ? "Close" : "Open"),
         el("button", { className: "btn small plain", disabled: q.open, title: q.open ? "Close the quiz to edit it" : "", onclick: () => go(`#edit/${q.id}`) }, "Edit"),
+        el("button", { className: "btn small plain", "aria-label": `Copy ${q.title}`, onclick: () => go(`#edit/copy-${q.id}`) }, "Copy"),
         el("button", { className: "btn small danger", "aria-label": `Delete ${q.title}`, onclick: (e) => removeQuiz(e.target, q) }, "Delete"))]))
       : emptyPanel("No quizzes yet", "Write a few questions, then open the quiz to get a code for your class.", newButton()));
 }
@@ -141,15 +142,44 @@ const blankChoice = () => ({ type: "multiple_choice", text: "", options: ["", ""
 const blankWritten = () => ({ type: "written", text: "", sampleAnswer: "", maxWords: 300 });
 
 async function showEditor(id) {
-  const isNew = !id || id === "new";
-  const quiz = isNew ? { title: "", description: "", minutes: 20, passMark: 50, showAnswers: true, askPhoto: false, code: "", questions: [blankChoice()] }
-    : (await api(`/studio/quizzes/${id}`)).quiz;
+  const copyOf = /^copy-(\d+)$/.exec(id || "")?.[1];
+  const isNew = !id || id === "new" || copyOf;
+  const quiz = isNew && !copyOf ? { title: "", description: "", minutes: 20, passMark: 50, showAnswers: true, askPhoto: false, shuffle: false, penalty: 0, code: "", questions: [blankChoice()] }
+    : (await api(`/studio/quizzes/${copyOf || id}`)).quiz;
+  if (copyOf) {
+    quiz.title = `${quiz.title} (copy)`.slice(0, 200);
+    quiz.code = "";
+    quiz.questions.forEach((q) => { delete q.id; });
+    unsaved = true;
+  }
   quiz.questions.forEach((q) => { if (q.type !== "written") while (q.options.length < 4) q.options.push(""); });
 
   const touch = () => { unsaved = true; };
   const bind = (object, key, number) => (e) => { object[key] = number ? (e.target.value === "" ? null : Number(e.target.value)) : e.target.value; touch(); };
   const list = el("div", { className: "stack" });
   const error = el("p", { className: "error", role: "alert" });
+
+  const isBlank = (q) => !q.text.trim() && !(q.options || []).some((o) => o.trim()) && !(q.sampleAnswer || "").trim();
+  const paste = () => dialog("Paste questions", (close) => {
+    const box = el("textarea", { rows: 12, "aria-label": "Your questions", placeholder: "1. What is the capital of Bangladesh?\nA) Khulna\nB) Dhaka\nC) Sylhet\nD) Rajshahi\nAnswer: B\n\n২. পানির সংকেত কোনটি?\nক) CO₂  খ) H₂O  গ) O₂  ঘ) NaCl\nউত্তর: খ" });
+    const found = el("div", { role: "status", className: "small" }, "Copy them from Word or anywhere else. Put the answer under each question, or a * after the right option.");
+    const go = el("button", { className: "btn", disabled: true, onclick: () => close(parseQuestions(box.value).questions) }, "Add questions");
+    box.addEventListener("input", () => {
+      const { questions, problems } = parseQuestions(box.value);
+      go.disabled = !questions.length;
+      go.textContent = questions.length ? `Add ${plural(questions.length, "question")}` : "Add questions";
+      found.replaceChildren(el("strong", {}, questions.length ? `${plural(questions.length, "question")} found. ` : "No questions found yet. "),
+        problems.length ? `To check: ${problems.slice(0, 4).join(" ")}${problems.length > 4 ? ` And ${problems.length - 4} more.` : ""}` : "");
+    });
+    return [box, found, el("div", { className: "row" }, go, el("button", { className: "btn plain", onclick: () => close() }, "Cancel"))];
+  }).then((questions) => {
+    if (!questions?.length) return;
+    quiz.questions = quiz.questions.filter((q) => !isBlank(q));
+    const first = quiz.questions.length;
+    quiz.questions.push(...questions);
+    touch(); draw(first);
+    toast(`${plural(questions.length, "question")} added. Check them, then save.`);
+  });
 
   const draw = (focusIndex) => {
     list.replaceChildren(...quiz.questions.map((q, i) => questionCard(q, i)));
@@ -176,6 +206,8 @@ async function showEditor(id) {
             el("input", { value: option, maxLength: 500, "aria-label": `Option ${LETTERS[o]}`, placeholder: o > 1 ? "Optional" : "", oninput: (e) => { q.options[o] = e.target.value; touch(); } })))));
   }
 
+  const penalty = el("select", { onchange: (e) => { quiz.penalty = Number(e.target.value); touch(); } },
+    [[0, "Nothing"], [0.25, "0.25 marks"], [0.5, "0.5 marks"], [1, "1 mark"]].map(([value, text]) => el("option", { value: String(value), selected: value === quiz.penalty }, text)));
   const save = el("button", { className: "btn" }, "Save quiz");
   const form = el("form", { className: "stack-lg", noValidate: true, onsubmit: (event) => {
     event.preventDefault();
@@ -193,14 +225,16 @@ async function showEditor(id) {
       el("div", { className: "cols" },
         field("Time limit (minutes)", { type: "number", min: 1, max: 300, value: quiz.minutes, oninput: bind(quiz, "minutes", true) }),
         field("Pass mark (%)", { type: "number", min: 0, max: 100, value: quiz.passMark, oninput: bind(quiz, "passMark", true) }),
-        field("Access code", { value: quiz.code, maxLength: 20, autocomplete: "off", oninput: bind(quiz, "code") }, "Leave empty and we make one.")),
+        field("Access code", { value: quiz.code, maxLength: 20, autocomplete: "off", oninput: bind(quiz, "code") }, "Leave empty and we make one."),
+        el("label", { className: "field" }, el("span", {}, "Each wrong answer loses"), penalty, el("small", { className: "hint" }, "Only for multiple choice. A blank answer loses nothing."))),
       el("label", { className: "check" }, el("input", { type: "checkbox", checked: quiz.showAnswers, onchange: (e) => { quiz.showAnswers = e.target.checked; touch(); } }), el("span", {}, "Show students the correct answers after they submit")),
+      el("label", { className: "check" }, el("input", { type: "checkbox", checked: quiz.shuffle, onchange: (e) => { quiz.shuffle = e.target.checked; touch(); } }), el("span", {}, "Shuffle questions and options for each student", el("small", { className: "hint" }, "Avoid options such as “Both A and B”, because the letters change."))),
       el("label", { className: "check" }, el("input", { type: "checkbox", checked: quiz.askPhoto, onchange: (e) => { quiz.askPhoto = e.target.checked; touch(); } }), el("span", {}, "Ask students for a selfie before they start", el("small", { className: "hint" }, "You see it next to their result, to check who took the quiz. Photos are deleted after 30 days.")))),
     el("h2", {}, "Questions"), list,
-    el("div", { className: "row" }, el("button", { type: "button", className: "btn plain", onclick: () => add(blankChoice()) }, "Add multiple choice"), el("button", { type: "button", className: "btn plain", onclick: () => add(blankWritten()) }, "Add written question")),
+    el("div", { className: "row" }, el("button", { type: "button", className: "btn plain", onclick: paste }, "Paste questions"), el("button", { type: "button", className: "btn plain", onclick: () => add(blankChoice()) }, "Add multiple choice"), el("button", { type: "button", className: "btn plain", onclick: () => add(blankWritten()) }, "Add written question")),
     el("div", { className: "savebar stack" }, error, el("div", { className: "row" }, save, el("a", { href: "#quizzes" }, "Cancel"))));
   draw();
-  frame("quizzes", el("h1", {}, isNew ? "New quiz" : "Edit quiz"), form);
+  frame("quizzes", el("h1", {}, copyOf ? "Copy of a quiz" : isNew ? "New quiz" : "Edit quiz"), form);
 }
 
 // --- Results
@@ -215,16 +249,43 @@ function photo(resultId, p, name, small) {
   return el("img", { className: "selfie" + (small ? " tiny" : ""), src: `/api/studio/results/${resultId}/photos/${p.id}`, alt: `Selfie of ${name}`, loading: "lazy", width: small ? 56 : 240, height: small ? 42 : 180 });
 }
 
+const spent = (s) => (s === null || s === undefined ? "" : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`);
+const awayNote = (away) => away && `Left the quiz page ${away.times === 1 ? "once" : `${away.times} times`}, ${spent(away.seconds)} in all`;
+
+/** The whole class: a merit list to print, and how each question went. */
+async function showReport(id) {
+  const r = await api(`/studio/quizzes/${id}/report`);
+  const share = (n, of) => (of ? Math.round((n / of) * 100) : 0);
+  const back = el("a", { className: "no-print", href: `#results/${id}` }, "Results of this quiz");
+  if (!r.count) { frame("results", back, el("h1", {}, r.quiz.title), emptyPanel("No results yet", "The report appears after the first student submits.")); return; }
+  frame("results",
+    el("div", { className: "stack" }, back, el("div", { className: "row between" }, el("h1", {}, r.quiz.title), el("button", { className: "btn plain no-print", onclick: () => window.print() }, "Print")),
+      el("p", {}, `${plural(r.count, "student")}. Average ${r.average}%. ${r.passed} passed, with a pass mark of ${r.quiz.passMark}%.`),
+      r.pending > 0 && el("p", { className: "notice" }, `${plural(r.pending, "written answer")} still to be marked, so places may change.`)),
+    el("h2", {}, "Merit list"),
+    table(["Student", "Marks", "Time"], r.students.map((s) => [
+      el("div", { className: "placed" }, el("strong", { className: "num", "aria-label": `Place ${s.place}` }, String(s.place)), el("div", {}, el("a", { href: `#result/${s.id}` }, s.student), el("div", { className: "muted small" }, s.email))),
+      el("span", { className: "num" }, `${s.score}/${s.total} (${s.percentage}%)`), spent(s.seconds)])),
+    el("p", { className: "muted small" }, "Students with equal marks are placed by time."),
+    el("h2", {}, "How each question went"),
+    el("ol", { className: "panel pad went" }, r.questions.map((q, i) => {
+      const seen = q.right + q.wrong + q.blank;
+      return el("li", {}, el("p", {}, el("strong", {}, `${i + 1}. ${q.text}`)),
+        el("div", { className: "meter", role: "img", "aria-label": `${share(q.right, seen)}% correct` }, el("i", { style: `width: ${share(q.right, seen)}%` })),
+        el("p", { className: "muted small" }, seen ? `${share(q.right, seen)}% correct. ` : "", `${q.right} right, ${q.wrong} wrong, ${q.blank} blank`, q.pending ? `, ${q.pending} to mark` : ""));
+    })));
+}
+
 async function showResults(quizId) {
   const { results } = await api("/studio/results");
   const quizzes = new Map(results.filter((r) => r.quizId).map((r) => [String(r.quizId), r.quiz]));
   const shown = quizId ? results.filter((r) => String(r.quizId) === quizId) : results;
   frame("results",
-    el("div", { className: "row between" }, el("h1", {}, "Results"), results.length > 0 && el("a", { className: "btn plain", href: "/api/studio/results.csv" }, "Download all as CSV")),
+    el("div", { className: "row between" }, el("h1", {}, "Results"), el("div", { className: "row" }, quizzes.has(quizId) && el("a", { className: "btn", href: `#report/${quizId}` }, "Merit list and questions"), results.length > 0 && el("a", { className: "btn plain", href: "/api/studio/results.csv" }, "Download all as CSV"))),
     quizzes.size > 0 && field("Quiz", { tag: "select", onchange: (e) => go(e.target.value ? `#results/${e.target.value}` : "#results") }),
     shown.length ? table(["Student", "Quiz", "Score", "Submitted", ""], shown.map((r) => [
       el("div", { className: "who" }, r.photos.some((p) => p.id) && photo(r.id, r.photos.find((p) => p.id), r.student, true),
-        el("div", {}, el("strong", {}, r.student), el("div", { className: "muted small" }, r.email), photoNote(r.photos) && el("div", { className: "small error" }, photoNote(r.photos)))), r.quiz,
+        el("div", {}, el("strong", {}, r.student), el("div", { className: "muted small" }, r.email), photoNote(r.photos) && el("div", { className: "small error" }, photoNote(r.photos)), r.away && el("div", { className: "small error" }, awayNote(r.away)))), r.quiz,
       el("span", { className: "num" }, `${r.score}/${r.total} (${r.percentage}%)`), formatDate(r.submittedAt, true),
       el("a", { className: "btn small" + (r.pending ? "" : " plain"), href: `#result/${r.id}` }, r.pending ? `Mark ${r.pending}` : "View")]))
       : emptyPanel("No results yet", "Results appear here as soon as a student submits."));
@@ -241,7 +302,7 @@ async function showResult(id) {
   const score = el("p", { role: "status" });
   const setScore = () => { score.textContent = `${r.score} out of ${r.total} (${r.percentage}%)` + (r.pending ? `, ${r.pending} to mark` : ""); };
   setScore();
-  frame("results", el("div", { className: "stack" }, el("a", { href: "#results" }, "All results"), el("h1", {}, r.student), el("p", { className: "muted" }, r.email), score),
+  frame("results", el("div", { className: "stack" }, el("a", { href: "#results" }, "All results"), el("h1", {}, r.student), el("p", { className: "muted" }, r.email), score, r.away && el("p", { className: "error" }, awayNote(r.away))),
     r.photos.length > 0 && el("section", { className: "panel pad stack" }, el("h2", {}, "Who took this quiz"),
       photoNote(r.photos) && el("p", { className: "error" }, photoNote(r.photos)),
       el("div", { className: "row" }, r.photos.map((p) => el("figure", {}, p.id ? photo(r.id, p, r.student) : el("div", { className: "selfie empty-photo" }, "No photo"), el("figcaption", { className: "muted small" }, formatDate(p.at, true)))))),

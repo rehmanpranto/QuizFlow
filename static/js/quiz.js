@@ -1,6 +1,6 @@
 "use strict";
 const root = document.getElementById("quiz");
-let paper, answers, current, endsAt, ticker, saveTimer, dirty = false, submitting = false, finished = false;
+let paper, attempt, answers, current, endsAt, ticker, saveTimer, dirty = false, submitting = false, finished = false;
 
 async function load() {
   if (location.pathname === "/result") { await loadFromLink(); return; }
@@ -38,7 +38,8 @@ function showReady({ quiz, student, needsPhoto }) {
     el("h1", {}, quiz.title),
     quiz.description && el("p", {}, quiz.description),
     el("p", {}, el("strong", {}, `${plural(quiz.questionCount, "question")}, ${plural(quiz.minutes, "minute")}.`), ` You need ${quiz.passMark}% to pass.`),
-    el("p", { className: "muted" }, `You are taking this as ${student}. Once you start, the clock keeps running even if you close the page. You can submit once.`),
+    quiz.penalty > 0 && el("p", {}, el("strong", {}, `Each wrong answer loses ${quiz.penalty} ${quiz.penalty === 1 ? "mark" : "marks"}.`), " A blank answer loses nothing."),
+    el("p", { className: "muted" }, `You are taking this as ${student}. Once you start, the clock keeps running even if you close the page. You can submit once. Your teacher can see if you leave the quiz page.`),
     error,
     needsPhoto ? el("p", {}, "Your teacher asks for a selfie first. The clock has not started yet.") : null,
     needsPhoto ? el("button", { className: "btn full", onclick: () => showCamera({ quiz }, load) }, "Take my selfie") :
@@ -112,6 +113,7 @@ function showCamera({ quiz }, done) {
 
 function begin(data) {
   paper = data.questions;
+  attempt = data.attempt;
   answers = { ...data.answers };
   endsAt = performance.now() + data.secondsLeft * 1000;
   const clock = el("span", { className: "clock", id: "clock", role: "timer" });
@@ -127,9 +129,23 @@ function begin(data) {
         el("button", { className: "btn full", id: "submit", onclick: askSubmit }, "Submit quiz"))));
   const first = paper.findIndex((q) => !isAnswered(q));
   showQuestion(first < 0 ? 0 : first, false);
+  reportAway(5);  // more than a reload takes
   tick();
   ticker = setInterval(tick, 500);
 }
+
+/** Tells the teacher how long this page was hidden. Kept in the tab for this attempt, so it survives a reload
+    and never counts against the next student on the same computer. */
+function reportAway(least = 1) {
+  const since = Number(sessionStorage.getItem(`away-${attempt}`));
+  sessionStorage.removeItem(`away-${attempt}`);
+  const seconds = Math.round((Date.now() - since) / 1000);
+  if (since && seconds >= least) return api("/quiz/away", { method: "POST", data: { seconds: Math.min(seconds, 86400) } }).catch(() => {});
+}
+document.addEventListener("visibilitychange", () => {
+  if (!paper || finished || submitting) return;
+  if (document.hidden) sessionStorage.setItem(`away-${attempt}`, Date.now()); else reportAway();
+});
 
 const isAnswered = (q) => typeof answers[q.id] === "number" || (typeof answers[q.id] === "string" && answers[q.id].trim() !== "");
 
@@ -156,10 +172,10 @@ function showQuestion(index, focus = true) {
       oninput: (e) => { answers[q.id] = e.target.value; update(); changed(); } }), count);
     update();
   } else {
-    input = el("div", { className: "options", role: "radiogroup", "aria-labelledby": "qtext" }, q.options.map((option, i) =>
+    input = el("div", { className: "options", role: "radiogroup", "aria-labelledby": "qtext" }, (q.order || q.options.map((_, i) => i)).map((i, place) =>
       el("label", { className: "option" },
         el("input", { type: "radio", name: "answer", checked: answers[q.id] === i, onchange: () => { answers[q.id] = i; changed(); } }),
-        el("span", { className: "bubble" }, LETTERS[i]), el("span", {}, option))));
+        el("span", { className: "bubble" }, LETTERS[place]), el("span", {}, q.options[i]))));
   }
   const last = index === paper.length - 1;
   box.replaceChildren(el("div", { className: "stack" },
@@ -218,6 +234,7 @@ async function submit(timeUp) {
   submitting = true;
   clearInterval(ticker);
   clearTimeout(saveTimer);
+  await Promise.race([reportAway(), new Promise((r) => setTimeout(r, 2000))]);  // never holds up the answers
   document.querySelector("dialog")?.dispatchEvent(new Event("close"));
   document.querySelectorAll("#quiz button, #quiz input, #quiz textarea").forEach((node) => { node.disabled = true; });
   for (let tries = 0; ; tries++) {

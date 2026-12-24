@@ -458,7 +458,7 @@ def test_results_do_not_query_once_per_student(app, admin, browser):
         engine = db.engine
     event.listen(engine, "before_cursor_execute", lambda *a: count.append(1))
     assert len(admin("GET", "/studio/results")["results"]) == 4
-    assert len(count) == 2  # the results, and all their photos
+    assert len(count) == 3  # the results, all their photos, and who left the page
 
 
 def test_cache_headers(app):

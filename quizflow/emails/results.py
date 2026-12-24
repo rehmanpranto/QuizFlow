@@ -46,7 +46,7 @@ def build(submission_id, recipient):
     return {
         "STUDENT_NAME": text.clean_name(s.user.name, "there"),
         "QUIZ_TITLE": text.clean(s.quiz_title, "Your quiz"),
-        "OBTAINED_MARKS": text.number(s.score), "TOTAL_MARKS": text.number(s.total_questions),
+        "OBTAINED_MARKS": text.number(s.marks), "TOTAL_MARKS": text.number(s.total_questions),
         "PERCENTAGE": text.number(s.percentage), "SCORE_BUBBLES": text.bubbles(s.percentage),
         "RESULT_STATUS": text.verdict(s, quiz), "MESSAGE": _message(s, quiz),
         "CORRECT_ANSWERS": str(counts["correct"]), "INCORRECT_ANSWERS": str(counts["incorrect"]),

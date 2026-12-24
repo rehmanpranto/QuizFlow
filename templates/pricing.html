@@ -6,6 +6,12 @@
   <div class="plans">{% for name, plan in plans.items() %}
     <section class="plan"><h2>{{ name }}</h2><strong class="num">{{ plan.price }} BDT</strong><span>{{ plan.quizzes }} quizzes in {{ days }} days</span><a class="btn plain" href="/pay?plan={{ name }}">Choose {{ name }}</a></section>
   {% endfor %}</div>
+  <div class="split"><h2>In every plan</h2><dl class="facts">
+    <div><dt>Paste from Word</dt><dd>Paste a whole question paper, in English or Bangla, and get a quiz ready to check.</dd></div>
+    <div><dt>Marks the way you give them</dt><dd>Negative marking of 0.25, 0.5 or 1, a pass mark, and written answers you mark yourself.</dd></div>
+    <div><dt>Harder to copy</dt><dd>Shuffle questions and options for each student, ask for a selfie, and see who left the page.</dd></div>
+    <div><dt>The whole class at a glance</dt><dd>A merit list you can print, and how many students got each question right.</dd></div>
+  </dl></div>
   <div class="split"><h2>How payment works</h2><dl class="facts">
     <div><dt>Send the money from your phone</dt><dd>Use bKash, Nagad or Upay, then give us the TrxID from the SMS.</dd></div>
     <div><dt>We check every payment by hand</dt><dd>Your login details appear on your payment page as soon as we confirm it.</dd></div>

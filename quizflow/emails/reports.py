@@ -63,7 +63,7 @@ def build(submission_id, address):
         "STUDENT_NAME": text.clean_name(s.user.name, "A student"), "STUDENT_EMAIL": text.clean(s.user.email, "Not recorded"),
         "REFERENCE": s.submission_id[:8].upper(),
         "QUIZ_TITLE": text.clean(s.quiz_title, "Your quiz"), "QUIZ_CODE": text.clean(s.access_code, "Not recorded"),
-        "OBTAINED_MARKS": text.number(s.score), "TOTAL_MARKS": text.number(s.total_questions),
+        "OBTAINED_MARKS": text.number(s.marks), "TOTAL_MARKS": text.number(s.total_questions),
         "PERCENTAGE": text.number(s.percentage), "SCORE_BUBBLES": text.bubbles(s.percentage),
         "RESULT_STATUS": text.verdict(s, quiz),
         "CORRECT_ANSWERS": str(counts["correct"]), "INCORRECT_ANSWERS": str(counts["incorrect"]),

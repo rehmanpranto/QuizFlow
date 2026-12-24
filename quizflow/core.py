@@ -164,10 +164,14 @@ def grade(quiz, answers):
     return details
 
 
-def apply_totals(submission, details):
+def apply_totals(submission, details, penalty=None):
+    """`penalty` is given once, at submission. Marking written answers later never changes what was lost."""
     total = len(details)
+    if penalty is not None:
+        submission.deducted = penalty * sum(
+            1 for d in details if d["type"] != "written" and d["answered"] and not d["is_correct"])
     submission.detailed_results = details
     submission.score = sum(1 for d in details if d.get("is_correct"))
     submission.total_questions = total
     submission.pending_review = sum(1 for d in details if d.get("is_correct") is None)
-    submission.percentage = round(submission.score / total * 100, 2) if total else 0
+    submission.percentage = round(max(0, submission.marks) / total * 100, 2) if total else 0
