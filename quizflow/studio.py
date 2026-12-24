@@ -3,6 +3,7 @@ import csv
 import hmac
 import io
 import os
+from datetime import timedelta
 
 from flask import Blueprint, Response, g, session
 from sqlalchemy import func, update
@@ -10,9 +11,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import contains_eager, defer, joinedload
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .core import (ApiError, apply_totals, body, check_rate, client_key, int_field, iso, load_staff, new_code,
+from .core import (ApiError, admin_required, apply_totals, body, check_rate, client_key, int_field, iso, load_staff, new_code,
                    ok, record_rate, staff_required, text_field)
-from .models import (PHOTO_LIFE, Attempt, PaymentRequest, Question, Quiz, Selfie, Submission, Teacher, db,
+from .models import (PHOTO_LIFE, Attempt, EmailLog, PaymentRequest, Question, Quiz, Selfie, Submission, Teacher, db,
                      utcnow)
 
 PENALTIES = (0, 0.25, 0.5, 1)  # marks lost for a wrong answer
@@ -130,6 +131,34 @@ def _quiz_row(quiz, questions=0, submissions=0, pending=0):
     return {"id": quiz.id, "title": quiz.title, "code": quiz.quiz_access_code or "", "open": bool(quiz.is_active),
             "minutes": quiz.minutes, "questionCount": questions, "submissionCount": submissions,
             "pending": pending, "createdAt": iso(quiz.created_at)}
+
+
+@bp.get("/studio/overview")
+@admin_required
+def overview():
+    """What waits for the admin, and how the site is doing."""
+    now = utcnow()
+    month, week = now - timedelta(days=30), now - timedelta(days=7)
+    income, sales = db.session.query(func.coalesce(func.sum(PaymentRequest.amount), 0), func.count()).filter(
+        PaymentRequest.status == "approved", PaymentRequest.amount > 0, PaymentRequest.reviewed_at > month).one()
+    current = Teacher.query.filter(Teacher.is_active, Teacher.expires_at > now)
+    open_now = Quiz.query.filter(Quiz.is_active).order_by(Quiz.id.desc()).limit(5).all()
+    taken = dict(db.session.query(Submission.quiz_id, func.count()).filter(
+        Submission.quiz_id.in_([q.id for q in open_now])).group_by(Submission.quiz_id).all()) if open_now else {}
+    latest = _my_submissions().options(defer(Submission.detailed_results)).order_by(
+        Submission.submitted_at.desc(), Submission.id.desc()).limit(5).all()
+    titles = _titles(latest)
+    return ok(overview={
+        "payments": PaymentRequest.query.filter_by(status="pending").count(),
+        "marks": Submission.query.filter(Submission.pending_review > 0).count(),
+        "emails": EmailLog.query.filter(EmailLog.status.in_(["failed", "bounced"]), EmailLog.created_at > week).count(),
+        "income": int(income), "sales": sales,
+        "teachers": current.filter(Teacher.student_limit.is_(None)).count(),
+        "trials": current.filter(Teacher.student_limit.isnot(None)).count(),
+        "submissions": Submission.query.filter(Submission.submitted_at > week).count(),
+        "open": [_quiz_row(q, submissions=taken.get(q.id, 0)) for q in open_now],
+        "latest": [{"id": s.id, "student": s.user.name, "percentage": s.percentage,
+                    "quiz": s.quiz_title or titles.get(s.quiz_id, "Deleted quiz")} for s in latest]})
 
 
 @bp.get("/studio/quizzes")

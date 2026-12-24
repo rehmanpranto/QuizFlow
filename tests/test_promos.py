@@ -1,4 +1,5 @@
 """Promo codes: made by the admin, checked by the server."""
+import re
 from datetime import timedelta
 
 import pytest
@@ -145,8 +146,9 @@ def test_bad_codes_are_not_created(admin, bad):
 def test_making_codes(admin, browser):
     create(admin)
     create(admin, expect=409)  # same name
-    made = create(admin, code="", lastDay=(utcnow() + timedelta(hours=6)).date().isoformat())
-    assert made["code"].startswith("QF") and made["lastDay"] and made["problem"] is None
+    create(admin, code="", expect=400)
+    made = create(admin, code="LASTDAY", lastDay=(utcnow() + timedelta(hours=6)).date().isoformat())
+    assert made["lastDay"] and made["problem"] is None
     admin("POST", "/studio/promos/99/active", active=True, expect=404)
     create(admin, code="TEACHERS")
     free(browser)
@@ -155,6 +157,39 @@ def test_making_codes(admin, browser):
     t_browser("POST", "/staff/login", username="u@x.co", password=seen["password"])
     t_browser("GET", "/studio/promos", expect=403)
     t_browser("POST", "/studio/promos", code="MINE", percent=100, expect=403)
+
+
+def generate(admin, expect=200, **over):
+    return admin("POST", "/studio/promos/generate", expect=expect,
+                 **{"count": 10, "prefix": "", "percent": 100, "maxUses": 1, "plan": "", "lastDay": "", **over}).get("promos")
+
+
+def test_a_set_of_generated_codes(admin, browser):
+    made = generate(admin, count=100, prefix="school ", plan="Basic")
+    codes = {p["code"] for p in made}
+    assert len(codes) == 100 and all(re.fullmatch(r"SCHOOL-[A-Z0-9]{8}", c) for c in codes)
+    assert {(p["percent"], p["maxUses"], p["plan"], p["used"]) for p in made} == {(100, 1, "Basic", 0)}
+    assert len(admin("GET", "/studio/promos")["promos"]) == 100
+    first, second = made[0]["code"], made[1]["code"]
+    free(browser, promo=first)
+    free(browser, promo=first, email="b@x.co", expect=409)  # one person each
+    free(browser, promo=second, email="b@x.co")
+    assert generate(admin, count=1)[0]["code"].startswith("QF-")
+    assert len(generate(admin, count=1, prefix="ABCDEFGHIJ")[0]["code"]) <= 20  # fits the column
+
+
+def test_a_code_that_exists_is_made_again(admin, monkeypatch):
+    create(admin, code="QF-SAMESAME")
+    names = iter(["QF-SAMESAME", "QF-DIFFERNT"])
+    monkeypatch.setattr(promos, "_random_code", lambda prefix: next(names))
+    assert [p["code"] for p in generate(admin, count=1)] == ["QF-DIFFERNT"]
+
+
+@pytest.mark.parametrize("bad", [{"count": 0}, {"count": 101}, {"count": "5"}, {"count": None}, {"prefix": "=HACK"},
+                                 {"prefix": "WAYTOOLONGNAME"}, {"prefix": "\u0986"}, {"percent": 0}, {"plan": "Gold"}])
+def test_bad_sets_make_nothing(admin, bad):
+    generate(admin, expect=400, **bad)
+    assert admin("GET", "/studio/promos")["promos"] == []
 
 
 def test_codes_cannot_be_guessed_all_day(admin, browser):

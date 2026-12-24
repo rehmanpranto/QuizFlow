@@ -67,9 +67,9 @@ async function busy(button, action, errorBox) {
 }
 
 /** Opens a dialog. `build(close)` returns its content; resolves with whatever close() is given. */
-function dialog(title, build) {
+function dialog(title, build, look = "") {
   return new Promise((resolve) => {
-    const box = el("dialog", { className: "stack" });
+    const box = el("dialog", { className: "stack " + look });
     // Settle here rather than in the close event, which background tabs delay.
     const close = (value) => { box.close(); box.remove(); resolve(value); };
     box.setAttribute("aria-label", title);

@@ -396,7 +396,7 @@ def reject(payment_id):
 @bp.get("/studio/teachers")
 @admin_required
 def list_teachers():
-    return ok(teachers=[{"id": t.id, "email": t.email, "plan": t.plan, "used": t.quizzes_used,
+    return ok(teachers=[{"id": t.id, "email": t.email, "name": t.name or "", "plan": t.plan, "used": t.quizzes_used,
                          "limit": t.quiz_limit, "expiresAt": iso(t.expires_at), "active": t.is_active}
                         for t in Teacher.query.order_by(Teacher.id.desc())])
 
