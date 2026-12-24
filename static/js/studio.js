@@ -221,6 +221,23 @@ async function showHome() {
 
 // --- Quizzes
 
+/** What is left of the plan. The bars start full and empty as the teacher uses it up. */
+function planLeft(plan) {
+  const bar = (name, total, used, note) => {
+    const left = total ? Math.max(0, total - used) : null;
+    return el("div", {}, el("dt", {}, name), el("dd", {}, el("b", { className: "num" }, total ? `${left} of ${total}` : "No limit"),
+      el("div", { className: "meter", "aria-hidden": "true" }, el("i", { style: `width: ${total ? left / total * 100 : 100}%` })),
+      el("span", { className: "muted small" }, note)));
+  };
+  const full = plan.students && plan.joined >= plan.students;
+  return el("section", { className: "stack" },
+    el("p", { className: "muted" }, `${plan.students ? "Free trial" : `${plan.name} plan`}, until ${formatDate(plan.expiresAt)}`),
+    el("dl", { className: "panel left" },
+      bar("Quizzes left", plan.limit, plan.used, `${plan.used} created`),
+      plan.students ? bar("Student places left", plan.students, plan.joined, full ? "Your quiz is full. Paid plans have no limit on students." : `${plural(plan.joined, "student")} started your quiz`)
+        : bar("Students in each quiz", null, 0, "Your whole class can take every quiz")));
+}
+
 async function showQuizzes() {
   const [{ quizzes }, fresh] = await Promise.all([api("/studio/quizzes"), api("/staff/me")]);
   me = fresh.me;
@@ -230,10 +247,9 @@ async function showQuizzes() {
   frame("quizzes",
     heading("Quizzes", { actions: newButton() }),
     me.firstPassword && el("p", { className: "notice" }, "You are using your temporary password. You can ", el("a", { href: "#account" }, "choose your own"), " whenever you like."),
-    plan && el("p", { className: plan.expired ? "notice" : "muted" }, plan.expired
-      ? plan.students ? `Your free trial ended on ${formatDate(plan.expiresAt)}. Choose a plan to create or open quizzes. Your quiz and its results are still here.` : `Your ${plan.name} plan ended on ${formatDate(plan.expiresAt)}. Renew it to create or open quizzes.`
-      : plan.students ? `Free trial: ${plan.used} of ${plan.limit} quiz created, for up to ${plan.students} students. It runs until ${formatDate(plan.expiresAt)}.`
-      : `${plan.name} plan: ${plan.used} of ${plan.limit} quizzes created. It runs until ${formatDate(plan.expiresAt)}.`),
+    plan && (plan.expired ? el("p", { className: "notice" }, plan.students
+      ? `Your free trial ended on ${formatDate(plan.expiresAt)}. Choose a plan to create or open quizzes. Your quiz and its results are still here.`
+      : `Your ${plan.name} plan ended on ${formatDate(plan.expiresAt)}. Renew it to create or open quizzes.`) : planLeft(plan)),
     quizzes.length ? listing({ items: quizzes, label: "Search quizzes", words: (q) => `${q.title} ${q.code || ""}`,
       tabs: quizzes.length > 6 ? [["All", () => true], ["Open", (q) => q.open], ["Closed", (q) => !q.open]] : null,
       headings: ["Quiz", "Code", "Status", "Results", ""], row: (q) => [

@@ -32,7 +32,9 @@ def test_trial_from_email_to_results(browser, resend):
     t = sign_in(browser, resend)
     plan = t("GET", "/staff/me")["me"]["plan"]
     assert (plan["name"], plan["limit"], plan["students"], plan["expired"]) == ("Free trial", 1, 30, False)
+    assert (plan["used"], plan["joined"]) == (0, 0)
     make_quiz(t, askPhoto=True, shuffle=True, penalty=0.25)
+    assert t("GET", "/staff/me")["me"]["plan"]["used"] == 1
     t("POST", "/studio/quizzes", title="Second", minutes=5, questions=[mc()], expect=403)
 
 
@@ -60,17 +62,23 @@ def test_full_class_is_turned_away_but_nobody_who_started(app, browser, resend):
     with app.app_context():
         Teacher.query.update({"student_limit": 2})
         db.session.commit()
-    make_quiz(sign_in(browser, resend))
+    t = sign_in(browser, resend)
+    make_quiz(t)
+    joined = lambda: t("GET", "/staff/me")["me"]["plan"]["joined"]
     students = [browser() for _ in range(3)]
     for n, s in enumerate(students):
         join(s, email=f"s{n}@x.co")
+    assert joined() == 0  # a place is taken by starting, not by opening the page
     students[0]("POST", "/quiz/start")
+    assert joined() == 1
     students[1]("POST", "/quiz/start")
+    assert joined() == 2
     assert "free trial" in students[2]("POST", "/quiz/start", expect=409)["message"]
     join(browser(), email="late@x.co", expect=409)
     join(browser(), email="s0@x.co")  # rejoining from another browser
     students[0]("POST", "/quiz/start")
     students[1]("POST", "/quiz/submit", answers={})
+    assert joined() == 2
 
 
 def test_paying_lifts_the_limits_and_starts_a_full_plan(app, admin, browser, resend):
@@ -82,7 +90,7 @@ def test_paying_lifts_the_limits_and_starts_a_full_plan(app, admin, browser, res
     assert account["password"] is None  # whoever paid cannot read the password of an account that exists
     assert "password" not in browser()("POST", "/payments/status", token=token)
     plan = t("GET", "/staff/me")["me"]["plan"]
-    assert plan["students"] is None and plan["used"] == 0 and plan["name"] != "Free trial"
+    assert plan["students"] is None and plan["joined"] is None and plan["used"] == 0 and plan["name"] != "Free trial"
     with app.app_context():
         left = Teacher.query.one().expires_at - utcnow()
         assert timedelta(days=29) < left <= timedelta(days=30)  # free days are not added

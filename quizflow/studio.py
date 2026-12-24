@@ -27,6 +27,12 @@ DUMMY_HASH = ("pbkdf2:sha256:600000$aMbkhWap7crhq2E3$4322852b6bda5ea70a6660"
               "34eaee7a6b7634e212b7089faa1eb26b999ffeaafa")
 
 
+def _most_students(teacher):
+    """Students in the teacher's fullest quiz, counted the way a free trial's limit is."""
+    return db.session.query(func.count(Attempt.id)).join(Quiz, Quiz.id == Attempt.quiz_id).filter(
+        Quiz.owner_id == teacher.id).group_by(Quiz.id).order_by(func.count(Attempt.id).desc()).limit(1).scalar() or 0
+
+
 def _me():
     if g.role == "admin":
         return {"role": "admin", "name": os.getenv("ADMIN_USERNAME", "admin"),
@@ -35,6 +41,7 @@ def _me():
     return {"role": "teacher", "name": t.email, "pdf": pdf.allowance(), "displayName": t.name or "", "firstPassword": t.has_first_password,
             "mustChangePassword": t.must_change_password and not t.has_first_password,
             "plan": {"name": t.plan, "limit": t.quiz_limit, "used": t.quizzes_used, "students": t.student_limit,
+                     "joined": _most_students(t) if t.student_limit else None,
                      "expiresAt": iso(t.expires_at), "expired": t.expires_at < utcnow()}}
 
 
